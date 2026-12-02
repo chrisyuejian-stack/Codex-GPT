@@ -135,5 +135,10 @@
   - 生产 D1 `fengqin-crm-prod` 迁移前 Time Travel 书签：`00000db4-00000000-00005135-a11ff951cb69faab317045a6fdaf2d53`；执行 `migrations/0036_student_view_and_external_consultant.sql`（34.84ms，三列就位、既有行数无异常）。
   - 紧接着部署备份 Worker `fengqin-backup-prod`（Version `5f1d5ed1-413d-4c0b-b620-900f5e6ce6e3`，`FULL_BACKUP_VERSION = 36`）与 Pages `fengqin-crm-prod`（Deployment `376f2bf7-5a6d-489c-90d7-c25cfcaefb17`，`stage: deploy / success`）。
   - 只读线上核对：`GET /api/setup` 返回 `{"initialized":true}`；`/login` 静态资源 `tenant.css?v=33868131cc21` 与 `tenant.js?v=4bab9947a4e1` SHA-256 与本地 `dist/` 完全一致；未登录访问 `/api/tools/leads`、`/api/c2/students`、`/api/teacher/today`、`/api/settings/institution`、`/api/c3/report/earned` 及 `/api/c3/students/s1/student-view` 均返回 `401`；Chrome 无头检查 `/login` 无横向溢出且无 `pageerror`。
+- **PR #49 学生视角整页重做与部署更新（`main@984e83d`，2026-12-02 09:07 UTC）**：
+  - 将顾问端「学生视角」由半页抽屉重构为 `#student-<hex>-student-view` 整体页面，采用 16:10（`1280×800`）与 `390:844` 真机比例自适应画布，补全 `data-view="home"` `-46px` 叠层、手机钉底导航、桌面留学申请导航以及真实「我的课表」周次/课卡与完整「我的」菜单。
+  - 合并 PR #48 与 PR #49 至 `main@984e83d` 后：`npm run build`、源码 `npm test`（402/402）与打包 `TEST_BUNDLE=1 npm test`（402/402）全部通过；更新 Pages `fengqin-crm-prod`（Deployment `14d395d4-5d9c-4506-b6f6-34eecfc31488`，`status: success`）。
+  - 线上只读核对：`tenant.css?v=9714a1260963`、`tenant.js?v=4d73c79c20b2` SHA-256 与 `dist/` 一致；5 个受保护接口未登录均返回 `401`；GraphQL 核对新版备份 Worker `fengqin-backup-prod`（`5f1d5ed1`）`08:45Z`–`09:05Z` 连续 5 次触发均 `status: success, errors: 0`。
+
 
 
