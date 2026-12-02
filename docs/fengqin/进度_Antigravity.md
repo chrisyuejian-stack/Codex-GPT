@@ -107,3 +107,23 @@
   - 未登录访问 `/api/tools/leads`、`/api/c2/students`、`/api/teacher/today`、`/api/settings/institution`、`/api/c3/report/earned?month=2026-11` 均返回 `401`。
   - 已下线 `/api/public/theme.css`、`/api/workbench`、`/api/renewals` 返回 `404`。
   - Google Chrome 158 桌面（`1440×900`）与手机（`390×844`）`/login` 页面均 HTTP `200`、零 `pageerror`、零 `>=400` 请求、无横向溢出。
+
+## 2026-12-02：#18「顾问端学生视角」与 #19「外部顾问（杭州校区限定）」前端与 E2E 实现（分支 `antigravity/student-view-and-ext-consultant-ui`）
+
+- **基线代码**：`main@5f48a25`（已合入 PR #45 接口契约与迁移占号 `0036`）。
+- **#18 实现内容**：
+  - `src/tenant/fq-student.js`、`fq-student.css`：学员端严格读取 `me.student_view` 控制课表 / 点评 / 剩余课时 / 缴费 4 模块显示，无课表权限时隐藏首页 `Next lesson` 卡片；新增 `ChannelFqStudent.renderPreview` 与 `ChannelFqStudent.openDrawer`，支持在抽屉内以桌面/手机双设备无副作用实时预览；
+  - `src/tenant/fq-students.js`、`fq-students.css`：在学员详情操作栏（含手机端「更多」菜单）新增「学生视角」入口（向 `supervisor / academic / consultant` 开放，对 `external_consultant` 隐藏），提供「跟随默认 / 显示 / 隐藏」三态开关并读写 `GET/PUT /api/c3/students/:id/student-view`。
+- **#19 实现内容**：
+  - `src/tenant/fq-teachers.js`：教师新建与编辑表单新增「授课校区 / 线上」多选标签（读取 `data/locations` 去重 `campus` + `线上`），提交 `campuses` 并在列表搜索与详情头卡展示校区徽章；
+  - `src/tenant/app.js`、`v2a.js`、`fq-settings.js`：注册 `external_consultant`（「外部顾问」）互斥角色与必填 `scope_campus` 选择器（新建/编辑账号均提交 `scope_campus`），在账号列表显示所属限定校区徽章；外部顾问登录后自动裁剪导航至「课表（周课表 + 按学员）」与「学员」（跳过 `yxNavRework`、默认进入 `#schedule-week`，全局搜索与右上「新建」仅留允许项）；
+  - `src/tenant/calendar.js`、`fq-schedule.js`、`fq-schedule.css`、`v2.js`、`app.js`：对 `campus_editable === false` 他校区只读课程标出「他校区·只读」徽章与横幅，禁用拖动调课、改时间、取消、删除与点名；排课冲突时对外部顾问隐藏「强制保存」复选框并固定 `force: false`；外部顾问详情兼容 `participants[].name` 字段，待销课从 `lessons/:id/review` 的 `participants[].packages` 与 `can_take_attendance` 展示余量（不再发受限 `c2/lessons/:id/preview`），已销课课程隐藏「撤销销课」并提示联系总部内部顾问或教务；
+  - `src/tenant/fq-students.js`：外部顾问查看可见学员直接展示明文手机号（含手机端），隐藏「收费方式」、课时包、缴费与跟进等相关入口及「暂无课时包」文案。
+- **验证情况**（严格不改后端源码与迁移目录；在 PR #47 基础上额外建临时合流工作树与 PR #46 实测联调）：
+  - PR #47 单分支复验：`npm run build` ✅；前端专项 4 个单测套件（`ui-v2` / `settings-institution` / `yx-frontend-stage2` / `read-batch-expand`）源码与 `TEST_BUNDLE=1` 打包态均 **41/41** ✅；`student-view-and-ext-consultant.spec.mjs`（含 `p.name` 与 `review.participants[].packages` 用例，桌面 + 手机）**4/4 通过（36.8s）** ✅。
+  - PR #46 + PR #47 无冲突合流预验（临时工作树）：
+    - `npm run test:migrations:preflight` **36 项通过**（84 表 / 4 视图 / 63 索引 / 70 触发器，`foreignKeys: 0`，`integrity: "ok"`）✅；
+    - 7 个核心前后端单测套件（`student-view-campus`、`student-view-migration`、`credits`、`full-backup`、`read-batch-expand`、`ui-v2`、`settings-institution`）**80/80 通过** ✅；
+    - 零 Mock `TEST_BUNDLE=1` 全真 Playwright 联调（真实建杭州校区教室、老师多选标签保存、创建外部顾问账号与改密重登、外部顾问默认落 `#schedule-week` 导航裁剪、总部课只读、`杭州校区` 课读取真实余量并提交「确认销课」、已销课禁止撤回、学员页仅见杭州锚点学生且手机号明文）：**1/1 通过（20.1s，0 控制台错误 / 0 非预期 4xx/5xx）** ✅。
+- **下一步**：待用户合入 **PR #46** 与 **PR #47** 至 `main` 后，由 Antigravity 基于最新 `main` 补做全量 `0036` 临时库迁移演练，并按《部署手册》执行生产 D1 迁移与 Cloudflare 部署上线。
+

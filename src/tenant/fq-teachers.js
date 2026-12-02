@@ -24,6 +24,14 @@
       return [];
     }
   };
+  const campusesOf = (t) => {
+    try {
+      const v = Array.isArray(t.campuses) ? t.campuses : JSON.parse(t.campuses || "[]");
+      return Array.isArray(v) ? v.filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  };
   const md = (d) => d.slice(5, 10);
   const wd = (d) => WEEK[new Date(d.slice(0, 10) + "T12:00:00Z").getUTCDay()];
   function icon(paths) {
@@ -140,7 +148,7 @@
     const shown = rows
       .filter((t) => {
         const q = st.q.trim().toLowerCase();
-        return (!q || (t.name + (t.course_names || "") + subjectsOf(t).join("")).toLowerCase().includes(q)) && (!st.subject || subjectsOf(t).includes(st.subject));
+        return (!q || (t.name + (t.course_names || "") + subjectsOf(t).join("") + campusesOf(t).join("")).toLowerCase().includes(q)) && (!st.subject || subjectsOf(t).includes(st.subject));
       })
       .sort((a, b) => (a.status === "active" ? 0 : 1) - (b.status === "active" ? 0 : 1));
     if (!shown.some((t) => t.id === st.selected)) {
@@ -191,7 +199,7 @@
     const box = card("fq-tp-list");
     const head = n("div", null, { class: "fq-tp-list-head" });
     const sb = n("label", null, { class: "fq-tp-search" });
-    const q = n("input", null, { type: "search", class: "fq-tp-q", placeholder: "姓名、科目", "aria-label": "搜索老师", maxlength: "50" });
+    const q = n("input", null, { type: "search", class: "fq-tp-q", placeholder: "姓名、科目、校区", "aria-label": "搜索老师", maxlength: "50" });
     q.value = st.q;
     let t;
     q.addEventListener("input", () => {
@@ -220,7 +228,7 @@
       const nm = n("strong", t.name);
       who.append(nm);
       if (gone) who.append(" ", pill("已离职", "line"));
-      who.append(n("small", [subjectsOf(t).join(" · ") || t.course_names, gone ? "已离职" : EMPLOY[t.employment]].filter(Boolean).join(" · ")));
+      who.append(n("small", [subjectsOf(t).join(" · ") || t.course_names, campusesOf(t).join(" / "), gone ? "已离职" : EMPLOY[t.employment]].filter(Boolean).join(" · ")));
       const cnt = n("span", null, { class: "fq-tp-cnt" });
       cnt.append(n("b", String(t.week_count ?? 0)), " 节", n("small", "本周"));
       row.append(avatar(t.name, gone ? "is-gone" : ""), who, cnt);
@@ -273,6 +281,7 @@
     const h = n("h2", t.name + " ");
     h.append(t.status === "active" ? pill("在职", "ok", true) : pill("已离职", "line"));
     for (const s of subjectsOf(t)) h.append(" ", pill(s, "info"));
+    for (const cp of campusesOf(t)) h.append(" ", pill(cp, "blue"));
     if (EMPLOY[t.employment]) h.append(" ", pill(EMPLOY[t.employment], "line"));
     const sub = n("p");
     if (rec.phone) {
@@ -545,6 +554,40 @@
       }
     });
     drawSubs();
+    const campuses = campusesOf(rec || {});
+    const campusPreset = new Set([...campuses, "杭州校区", "线上"].filter(Boolean));
+    const campusBox = n("div", null, { class: "fq-tp-row is-wrap" });
+    const drawCampuses = () => {
+      campusBox.replaceChildren();
+      const ordered = [...new Set([...campusPreset, ...campuses])].sort((a, b) => (a === "线上" ? 1 : b === "线上" ? -1 : a.localeCompare(b, "zh-CN")));
+      for (const cp of ordered) {
+        const on = campuses.includes(cp);
+        const b = n("button", (on ? "✓ " : "") + cp, { type: "button", class: cls("fq-tp-chip", on && "is-on"), "aria-pressed": String(on) });
+        b.addEventListener("click", () => {
+          const i = campuses.indexOf(cp);
+          if (i >= 0) campuses.splice(i, 1);
+          else campuses.push(cp);
+          drawCampuses();
+        });
+        campusBox.append(b);
+      }
+    };
+    drawCampuses();
+    api("data/locations?limit=200")
+      .then((res) => {
+        if (!form.isConnected) return;
+        const found = [];
+        for (const loc of res?.items || []) {
+          const cp = String(loc?.campus || "").trim();
+          if (loc?.status !== "archived" && cp) found.push(cp);
+        }
+        if (!found.length) return;
+        // 若接口返回了真实教室校区（且当前没保留默认占位“杭州校区”），以教室库真实校区为准 + 线上。
+        campusPreset.clear();
+        for (const cp of [...found, ...campuses, "线上"]) campusPreset.add(cp);
+        drawCampuses();
+      })
+      .catch(() => {});
     const sw = n("button", null, { type: "button", class: cls("fq-tp-switch", shown && "is-on"), role: "switch", "aria-checked": String(shown), "aria-label": "在对外课表图里显示" });
     sw.append(n("i"));
     sw.addEventListener("click", () => {
@@ -567,6 +610,7 @@
       leftNote,
       fld("手机", phone),
       fld("教授科目", subBox, n("span", "用于老师名单的科目筛选", { class: "fq-tp-hint" })),
+      fld("授课校区 / 线上", campusBox, n("span", "外部顾问排课时仅可选中所属校区或“线上”的老师（可多选）", { class: "fq-tp-hint" })),
       n("div", "对外课表图", { class: "fq-tp-sec-t" }),
       swRow,
       adv,
@@ -580,6 +624,7 @@
         status,
         employment,
         subjects,
+        campuses,
         show_in_timetable: shown ? 1 : 0,
         sort_order: Number(order.value || 0),
       };

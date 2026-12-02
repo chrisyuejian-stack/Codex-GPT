@@ -13,6 +13,8 @@
   const D = P().studentData,
     S = D.state;
   const phone = () => matchMedia("(max-width: 760px)").matches;
+  const isExtConsultant = () => !!me?.user?.roles?.includes("external_consultant");
+  const canStudentView = () => !isExtConsultant() && !!(me?.user?.roles || []).some((r) => ["supervisor", "academic", "consultant"].includes(r));
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const dayLabel = (iso) => iso.slice(5, 10) + " " + WEEK[new Date(iso.slice(0, 10) + "T12:00:00Z").getUTCDay()];
   const sink = (done) => P().sink(done);
@@ -166,7 +168,17 @@
         name = n("strong", row.name);
       if (row.same_name_count > 1 && row.grade) name.append(n("small", row.grade, { class: "fq-st-tag" }));
       if (row.status !== "active") name.append(n("small", UI.personStatus(row), { class: "fq-st-tag" }));
-      who.append(name, n("span", row.course_names ? row.course_names.split(",").join(" · ") : "暂无课时包"));
+      who.append(
+        name,
+        n(
+          "span",
+          row.course_names
+            ? row.course_names.split(",").join(" · ")
+            : isExtConsultant() || row.balance === undefined
+              ? [row.grade, row.direction, row.school, row.parent_phone || row.phone].filter(Boolean).join(" · ") || "在读学员"
+              : "暂无课时包",
+        ),
+      );
       item.append(avatar(row.name), who);
       if (row.balance !== undefined) {
         if (!row.package_count) item.append(n("span", "无课时包", { class: "fq-st-bal none" }));
@@ -207,12 +219,13 @@
   // ---------- 详情 ----------
   async function detailView(c, id, tab, isPhone) {
     const key = encodeURIComponent(id);
+    const ext0 = isExtConsultant();
     const want = {
-      packs: (tab === "overview" || tab === "packages") && enabled("packages") ? api("credits/packages?student_id=" + key).then((d) => d.items || []) : null,
-      txs: tab === "packages" && enabled("packages") ? api("credits/transactions?student_id=" + key).then((d) => d.items || []) : null,
-      pays: tab === "packages" && enabled("tuition") ? api("credits/payments?student_id=" + key).then((d) => d.items || []) : null,
+      packs: !ext0 && (tab === "overview" || tab === "packages") && enabled("packages") ? api("credits/packages?student_id=" + key).then((d) => d.items || []) : null,
+      txs: !ext0 && tab === "packages" && enabled("packages") ? api("credits/transactions?student_id=" + key).then((d) => d.items || []) : null,
+      pays: !ext0 && tab === "packages" && enabled("tuition") ? api("credits/payments?student_id=" + key).then((d) => d.items || []) : null,
       // 跟进页签的角标要未完成数，所以每次都取（与概况共用同一个请求）。
-      tasks: enabled("followup") ? toolPage("followup_tasks", id).then((d) => d.items || []) : null,
+      tasks: !ext0 && enabled("followup") ? toolPage("followup_tasks", id).then((d) => d.items || []) : null,
       records: tab === "records" && !isPhone ? R().take("c2/students/" + key + "/history") : null,
       blocks: tab === "more" ? api("c2/students/" + key + "/blocks") : null,
     };
@@ -252,8 +265,8 @@
     const parentNo = n("span", row.parent_phone || "", { class: "fq-st-num" }),
       studentNo = n("span", row.phone || "", { class: "fq-st-num" });
     if (row.parent_name || row.parent_phone) seg("家长 " + (row.parent_name || "") + (row.parent_phone ? " " : ""), parentNo);
-    if (row.phone && !isPhone) seg("学员 ", studentNo);
-    if (enabled("accounts", "reveal_phone") && (row.parent_phone || row.phone)) {
+    if (row.phone && (!isPhone || isExtConsultant())) seg("学员 ", studentNo);
+    if (!isExtConsultant() && enabled("accounts", "reveal_phone") && (row.parent_phone || row.phone)) {
       const show = textLink("显示号码", async () => {
         const r = await api("data/students/" + id + "/contact", "POST", {});
         parentNo.textContent = r.parent_phone || "未填";
@@ -267,11 +280,13 @@
     acct.append(
       n("i"),
       (row.account_id ? "学员账号已开通" + (row.account_active ? "" : " · 已停用") : "未开通学员账号") +
-        (isPhone ? "" : " · 收费方式：" + (BILLING[row.billing_mode] || BILLING.package)),
+        (isPhone || isExtConsultant() ? "" : " · 收费方式：" + (BILLING[row.billing_mode] || BILLING.package)),
     );
 
     // 更多：账号 / 状态 / 危险
     const more = [];
+    if (canStudentView() && isPhone)
+      more.push({ group: "学员账号", label: "学生视角（端内展示控制）", onSelect: () => openStudentViewDrawer(id, row) });
     if (!row.account_id && enabled("accounts", "create_personal"))
       more.push({ group: "学员账号", label: "开通学员账号", onSelect: () => personalAccount("students", row) });
     if (row.account_id && enabled("accounts", "reset_personal"))
@@ -371,14 +386,15 @@
     };
 
     // 页签
+    const ext = isExtConsultant();
     const tabs = [
       ["overview", "概况", !isPhone],
       ["schedule", "课表", enabled("schedule")],
       ["records", "上课记录", enabled("schedule")],
-      ["packages", "课时与缴费", enabled("packages") || enabled("tuition")],
-      ["followup", "跟进", enabled("followup")],
-      ["stages", "学习阶段", enabled("students")],
-      ["repertoire", "曲目 / 作品", enabled("feedback") || (typeof yxIsTeacher === "function" && yxIsTeacher())],
+      ["packages", "课时与缴费", !ext && (enabled("packages") || enabled("tuition"))],
+      ["followup", "跟进", !ext && enabled("followup")],
+      ["stages", "学习阶段", !ext && enabled("students")],
+      ["repertoire", "曲目 / 作品", !ext && (enabled("feedback") || (typeof yxIsTeacher === "function" && yxIsTeacher()))],
       // 决定 1：原「更多」页签只剩这一项，直接叫「不可排时段」（路由仍是 -more）。
       ["more", "不可排时段", enabled("students", "read")],
     ].filter((x) => x[2]);
@@ -446,16 +462,20 @@
       hero.append(top);
       if (grid.childElementCount) hero.append(grid);
       const quick = n("div", null, { class: "fq-st-quick" });
-      if (enabled("accounts", "reveal_phone") && row.parent_phone)
+      if ((ext || enabled("accounts", "reveal_phone")) && row.parent_phone)
         quick.append(
           btn("打给家长", async () => {
+            if (ext && !String(row.parent_phone).includes("*")) {
+              location.href = "tel:" + row.parent_phone;
+              return;
+            }
             const r = await api("data/students/" + id + "/contact", "POST", {});
             if (r.parent_phone) location.href = "tel:" + r.parent_phone;
             else notice("没有填写家长手机");
           }),
         );
-      if (urgent && enabled("exports", "export")) quick.append(btn("续费提醒", () => remind(urgent), "warn"));
-      if (enabled("packages", "create")) quick.append(btn("＋ 课时包", () => addPack(), "primary"));
+      if (!ext && urgent && enabled("exports", "export")) quick.append(btn("续费提醒", () => remind(urgent), "warn"));
+      if (!ext && enabled("packages", "create")) quick.append(btn("＋ 课时包", () => addPack(), "primary"));
       quick.classList.add("is-" + quick.childElementCount);
       wrap.append(back, hero);
       if (quick.childElementCount) wrap.append(quick);
@@ -467,10 +487,11 @@
       top.append(avatar(row.name, "is-big"), main);
       const ops = n("div", null, { class: "fq-st-ops" });
       if (enabled("students", "update")) ops.append(btn("编辑档案", () => studentForm(again, row)));
-      if (enabled("exports", "export") && enabled("schedule")) ops.append(btn("生成课表图", timetable));
-      if (urgent && enabled("exports", "export")) ops.append(btn("发续费提醒", () => remind(urgent), "warn"));
+      if (!ext && enabled("exports", "export") && enabled("schedule")) ops.append(btn("生成课表图", timetable));
+      if (canStudentView()) ops.append(btn("学生视角", () => openStudentViewDrawer(id, row)));
+      if (!ext && urgent && enabled("exports", "export")) ops.append(btn("发续费提醒", () => remind(urgent), "warn"));
       ops.append(n("span", null, { class: "fq-st-sp" }));
-      if (enabled("packages", "create")) ops.append(btn("＋ 课时包", () => addPack(), "primary"));
+      if (!ext && enabled("packages", "create")) ops.append(btn("＋ 课时包", () => addPack(), "primary"));
       const m = moreMenu("更多");
       if (m) {
         m.trigger.classList.add("fq-st-btn");
@@ -516,9 +537,10 @@
       if (!data.recent?.length) tl.append(n("p", "上课后，最近五次记录和点评会显示在这里。", { class: "fq-st-empty" }));
       recent.append(tl);
       left.append(recent);
-      if (enabled("packages")) right.append(packsCard(await want.packs.catch(() => []), groups, data, remind, addPack));
-      if (openTasks) right.append(tasksCard(openTasks, id, again));
-      body.append(left, right);
+      if (!ext && want.packs && enabled("packages")) right.append(packsCard(await want.packs.catch(() => []), groups, data, remind, addPack));
+      if (!ext && openTasks) right.append(tasksCard(openTasks, id, again));
+      if (right.childElementCount) body.append(left, right);
+      else body.append(left);
     } else if (tab === "records" && isPhone) {
       const box = card("fq-st-records");
       const rows = (history || []).filter((l) => l.status !== "planned").slice(0, 20);
@@ -1023,6 +1045,10 @@
     if (split && !route && pick && pick !== shown) swapDetail(c, pick, "overview");
   }
 
+  function openStudentViewDrawer(id, row) {
+    return globalThis.ChannelFqStudent?.openDrawer?.(id, row);
+  }
+
   // 入口：页面换成新版；原表单保存后刷新到不挂载的容器、手动排序抽屉仍走原实现。
   const previous = studentsPage;
   studentsPage = async (c, ...args) => {
@@ -1030,5 +1056,5 @@
     return render(c);
   };
   if (globalThis.ChannelRebuild) globalThis.ChannelRebuild.studentDetail = (c) => render(c);
-  globalThis.FQStudents = { render, detailView, studentForm };
+  globalThis.FQStudents = { render, detailView, studentForm, openStudentViewDrawer };
 })();

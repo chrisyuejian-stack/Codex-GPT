@@ -1122,3 +1122,45 @@ html .fq-student.is-phone .fq-st-cs {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- 顾问端「学生视角」抽屉内预览 ---------- */
+html .fq-student.fq-st-preview {
+  min-height: 460px;
+  border-radius: 16px;
+  border: 1px solid rgba(214, 203, 188, 0.72);
+  overflow: hidden;
+  padding-top: 0;
+  background-attachment: scroll;
+}
+html .fq-student.fq-st-preview .fq-st-side {
+  position: static;
+  height: auto;
+  flex: 0 0 198px;
+  width: 198px;
+  padding: 18px 12px;
+}
+html .fq-student.fq-st-preview .fq-st-top,
+html .fq-student.fq-st-preview.is-desk .fq-st-body {
+  padding-left: 22px;
+  padding-right: 22px;
+}
+html .fq-student.fq-st-preview.is-phone {
+  max-width: 390px;
+  width: 100%;
+  margin: 0 auto;
+  min-height: 540px;
+  max-height: 620px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  box-shadow: 0 14px 36px rgba(42, 31, 62, 0.16);
+}
+html .fq-student.fq-st-preview.is-phone .fq-st-body {
+  flex: 1;
+}
+html .fq-student.fq-st-preview .fq-st-tabs {
+  position: sticky;
+  bottom: 0;
+}
+

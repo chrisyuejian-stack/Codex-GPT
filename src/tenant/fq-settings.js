@@ -21,7 +21,7 @@
   const phone = globalThis.matchMedia?.("(max-width: 760px)");
   const isPhone = () => !!phone?.matches;
   const sup = () => !!me?.user?.roles?.includes("supervisor");
-  const ROLE_NAME = { supervisor: "机构主管", consultant: "顾问", academic: "教务", finance: "财务" };
+  const ROLE_NAME = { supervisor: "机构主管", consultant: "顾问", academic: "教务", finance: "财务", external_consultant: "外部顾问" };
   const roleName = () => ROLE_NAME[me.user.roles.find((r) => ROLE_NAME[r])] || "";
   const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
 

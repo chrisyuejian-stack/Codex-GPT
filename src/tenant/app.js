@@ -724,13 +724,15 @@ function shell() {
   const financeOnly =
     roles.includes("finance") &&
     !roles.some((r) => ["supervisor", "academic"].includes(r));
+  const extConsultant = roles.includes("external_consultant");
   const roleName =
     {
       supervisor: "机构主管",
       consultant: "顾问",
       academic: "教务",
       finance: "财务",
-    }[roles.find((r) => ["supervisor", "consultant", "academic", "finance"].includes(r))] ||
+      external_consultant: me.user?.scope_campus ? "外部顾问 · " + me.user.scope_campus : "外部顾问",
+    }[roles.find((r) => ["supervisor", "consultant", "academic", "finance", "external_consultant"].includes(r))] ||
     "";
   const frame = el("div", null, { class: "app-frame v-frame" }),
     aside = el("aside", null, { class: "v-side", "aria-label": "主菜单" }),
@@ -806,15 +808,19 @@ function shell() {
     return null;
   };
   const daily = [
-    {
-      key: "today",
-      label: "今天",
-      icon: "home",
-      tabs: [register("today", "今天", "home", (c) => home(c))],
-    },
+    ...(!extConsultant
+      ? [
+          {
+            key: "today",
+            label: "今天",
+            icon: "home",
+            tabs: [register("today", "今天", "home", (c) => home(c))],
+          },
+        ]
+      : []),
     // 艺界星途：招生工具（工作台、课程方案），见 yx-home.js。
-    ...(typeof yxNavGroups === "function" ? yxNavGroups(register) : []),
-    ...(!financeOnly
+    ...(!extConsultant && typeof yxNavGroups === "function" ? yxNavGroups(register) : []),
+    ...(!financeOnly && !extConsultant
       ? [
           {
             key: "todo",
@@ -849,10 +855,14 @@ function shell() {
         ...(enabled("students")
           ? [register("schedule-student", "按学员", "schedule", (c) => globalThis.ChannelV2.studentScheduleView(c))]
           : []),
-        register("schedule-fixed", "固定排课", "templates", (c) =>
-          templatesPage(c),
-        ),
-        register("schedule-classes", "班级", "classes", (c) => classesPage(c)),
+        ...(!extConsultant
+          ? [
+              register("schedule-fixed", "固定排课", "templates", (c) =>
+                templatesPage(c),
+              ),
+              register("schedule-classes", "班级", "classes", (c) => classesPage(c)),
+            ]
+          : []),
       ],
     },
     {
@@ -861,7 +871,7 @@ function shell() {
       icon: "user",
       tabs: [register("students", "学员", "students", (c) => studentsPage(c))],
     },
-    ...(!financeOnly
+    ...(!financeOnly && !extConsultant
       ? [
           {
             key: "teachers",
@@ -890,7 +900,7 @@ function shell() {
           },
         ]
       : []),
-    ...(roles.some((r) => ["supervisor", "finance"].includes(r))
+    ...(!extConsultant && roles.some((r) => ["supervisor", "finance"].includes(r))
       ? [
           {
             key: "finance",
@@ -925,7 +935,9 @@ function shell() {
         ]
       : []),
   ];
-  const manage = financeOnly
+  const manage = extConsultant
+    ? []
+    : financeOnly
     ? [
         enabled("logs", "read_finance")
           ? {
@@ -1013,7 +1025,7 @@ function shell() {
           : null,
       ];
   // 艺界星途：按设计稿 v3 把招生工具和设置挂进原有分组（yx-home.js）。
-  if (typeof yxNavRework === "function") yxNavRework(daily, manage, register);
+  if (!extConsultant && typeof yxNavRework === "function") yxNavRework(daily, manage, register);
   const tidy = (list) =>
     list
       .filter(Boolean)
@@ -1365,7 +1377,7 @@ function shell() {
     input = el("input", null, {
       type: "search",
       maxlength: "100",
-      placeholder: "搜索学员、教师、线索",
+      placeholder: extConsultant ? "搜索学员" : "搜索学员、教师、线索",
       "aria-label": "全局搜索",
     }),
     searchResults = el("div", null, {
@@ -1383,8 +1395,7 @@ function shell() {
       searchResults.replaceChildren();
       for (const [kind, label] of [
         ["students", "学员"],
-        ["teachers", "教师"],
-        ["leads", "线索"],
+        ...(!extConsultant ? [["teachers", "教师"], ["leads", "线索"]] : []),
       ]) {
         const rows = data.groups[kind];
         if (!rows) continue;
@@ -1411,14 +1422,14 @@ function shell() {
   const create = [];
   if (enabled("lessons", "create"))
     create.push({ label: "排课", onSelect: () => lessonForm(content) });
-  if (enabled("students", "create"))
+  if (!extConsultant && enabled("students", "create"))
     create.push({
       label: "新增学员",
       onSelect: () => recordForm(content, "students"),
     });
-  if (enabled("leads", "create"))
+  if (!extConsultant && enabled("leads", "create"))
     create.push({ label: "新增线索", onSelect: () => leadForm(content) });
-  if (enabled("tuition", "create"))
+  if (!extConsultant && enabled("tuition", "create"))
     create.push({
       label: "登记缴费",
       onSelect: () => creditForm(content, "payments"),
@@ -1445,7 +1456,7 @@ function shell() {
   async function refreshCounts() {
     try {
       // 待办数字和未读消息同时请求，不再排队。
-      const wantCounts = !financeOnly && enabled("home");
+      const wantCounts = !financeOnly && !extConsultant && enabled("home");
       // 旧版 todo/summary 只在页面上还有旧待办子页签（要显示各自数字）或没有收件箱计数时才取；
       // 侧栏角标用收件箱总数，平时每次切页不再多一个请求。
       const needSummary = wantCounts && (typeof globalThis.fqTodoCount !== "function" || !!headTabs.querySelector('[data-tab-key^="todo-"]'));
@@ -1490,8 +1501,9 @@ function shell() {
     }
   }
   vHead.refresh = () => refreshCounts();
+  const defaultRoute = groups[0]?.tabs[0]?.key || "today";
   globalThis.addEventListener?.("hashchange", () => {
-    const hash = globalThis.location?.hash?.slice(1) || "today";
+    const hash = globalThis.location?.hash?.slice(1) || defaultRoute;
     if (/^[A-Za-z0-9-]+$/.test(hash)) void render(hash);
   });
   void render(
@@ -1500,7 +1512,7 @@ function shell() {
         globalThis.location?.hash?.slice(1) || "",
       )
       ? location.hash.slice(1)
-      : "today",
+      : defaultRoute,
   );
   void refreshCounts();
 }
@@ -1745,19 +1757,81 @@ const STAFF_ROLES = [
   ["consultant", "顾问", "招生、方案、内容"],
   ["academic", "教务", "排课、学员、反馈"],
   ["finance", "财务", "收款、课酬、报表"],
+  ["external_consultant", "外部顾问", "指定校区学员查看、单节排课与消课（独立角色）"],
 ];
-function staffRoleField(form, selected = []) {
+function staffRoleField(form, selected = [], initialCampus = "") {
   const box = el("fieldset", null, { class: "field yx-roles" });
-  box.append(el("legend", "角色（可多选）"));
+  box.append(el("legend", "角色（内部角色可多选；外部顾问为独立角色）"));
+  const inputs = new Map();
   for (const [value, label, hint] of STAFF_ROLES) {
     const line = el("label", null, { class: "yx-role" }),
       input = el("input", null, { type: "checkbox", name: "role_" + value, value: "1" });
     input.checked = selected.includes(value);
+    inputs.set(value, input);
     line.append(input, el("span", label), el("small", hint));
     box.append(line);
   }
-  form.append(box);
-  return () => STAFF_ROLES.map(([v]) => v).filter((v) => form.elements["role_" + v]?.checked);
+  const campusWrap = el("div", null, { class: "field", hidden: !selected.includes("external_consultant") });
+  const campusLbl = el("label", "限定校区（必填）");
+  const campusSelect = el("select", null, { name: "scope_campus_pick", "aria-label": "限定校区" });
+  const campusCustom = el("input", null, {
+    type: "text",
+    name: "scope_campus_custom",
+    maxlength: "50",
+    placeholder: "输入校区名称，如：杭州校区",
+    hidden: true,
+  });
+  const rebuildCampuses = (list) => {
+    const prev = campusSelect.value || initialCampus;
+    const opts = [...new Set([...list, initialCampus, "杭州校区"].map((s) => String(s || "").trim()).filter(Boolean))];
+    campusSelect.replaceChildren();
+    for (const cp of opts) campusSelect.append(el("option", cp, { value: cp }));
+    campusSelect.append(el("option", "其他校区（手动输入）", { value: "__custom__" }));
+    if (prev && opts.includes(prev)) campusSelect.value = prev;
+    else if (prev && prev !== "__custom__") {
+      campusSelect.value = "__custom__";
+      campusCustom.value = prev;
+    }
+    campusCustom.hidden = campusSelect.value !== "__custom__";
+  };
+  rebuildCampuses([]);
+  campusSelect.addEventListener("change", () => {
+    campusCustom.hidden = campusSelect.value !== "__custom__";
+    if (!campusCustom.hidden) campusCustom.focus();
+  });
+  api("data/locations?limit=200")
+    .then((res) => {
+      if (!form.isConnected) return;
+      const found = (res?.items || []).filter((x) => x?.status !== "archived" && x?.campus).map((x) => String(x.campus).trim());
+      if (found.length) rebuildCampuses(found);
+    })
+    .catch(() => {});
+  campusLbl.append(campusSelect);
+  campusWrap.append(campusLbl, campusCustom);
+
+  const syncScopeVisibility = () => {
+    campusWrap.hidden = !inputs.get("external_consultant")?.checked;
+  };
+  for (const [value, input] of inputs) {
+    input.addEventListener("change", () => {
+      if (value === "external_consultant" && input.checked) {
+        for (const [k, other] of inputs) if (k !== "external_consultant") other.checked = false;
+      } else if (value !== "external_consultant" && input.checked) {
+        const ext = inputs.get("external_consultant");
+        if (ext) ext.checked = false;
+      }
+      syncScopeVisibility();
+    });
+  }
+  form.append(box, campusWrap);
+  return {
+    roles: () => STAFF_ROLES.map(([v]) => v).filter((v) => form.elements["role_" + v]?.checked),
+    scopeCampus: () => {
+      if (!inputs.get("external_consultant")?.checked) return "";
+      const v = campusSelect.value === "__custom__" ? campusCustom.value : campusSelect.value;
+      return String(v || "").trim();
+    },
+  };
 }
 function newAccount(c) {
   const { panel, close } = drawer("新增员工账号"),
@@ -1766,12 +1840,14 @@ function newAccount(c) {
   field(form, "手机号", "phone", "tel");
   const picked = staffRoleField(form, ["academic"]);
   form.append(
-    el("p", "顾问、教务、财务都计入管理账号数量，一人多角色只算一个。教师、学员和家长账号请从对应档案里开通。", { class: "muted" }),
+    el("p", "内部顾问、教务、财务可复选；外部顾问仅限访问绑定校区的学员与排课，且不含财务/线索权限。", { class: "muted" }),
   );
   submit(form, "创建账号", async (d) => {
-    const roles = picked();
+    const roles = picked.roles();
     if (!roles.length) throw Error("请至少选择一个角色");
-    const result = await api("accounts", "POST", { name: d.name, phone: d.phone, roles });
+    const scope_campus = picked.scopeCampus();
+    if (roles.includes("external_consultant") && !scope_campus) throw Error("外部顾问必须选择或填写限定校区");
+    const result = await api("accounts", "POST", { name: d.name, phone: d.phone, roles, scope_campus });
     close();
     await accounts(c);
     showSecret(result);
@@ -1785,18 +1861,21 @@ function editAccount(c, u) {
   const active = field(form, "启用账号", "active", "checkbox", "1", false);
   active.checked = u.active !== false;
   const personal = u.roles.some((x) => ["teacher", "student", "parent"].includes(x));
-  let picked = () => u.roles;
+  let picked = { roles: () => u.roles, scopeCampus: () => "" };
   if (personal)
     form.append(
       el("p", "角色：" + ({ teacher: "教师", student: "学员", parent: "家长" }[u.roles[0]] || u.roles[0]) + "（个人账号不能改成员工角色）", { class: "muted" }),
     );
-  else picked = staffRoleField(form, u.roles);
+  else picked = staffRoleField(form, u.roles, u.scope_campus || "");
   submit(form, "保存并使该账号下线", async (d) => {
-    const roles = picked();
+    const roles = picked.roles();
     if (!roles.length) throw Error("请至少选择一个角色");
+    const scope_campus = picked.scopeCampus();
+    if (roles.includes("external_consultant") && !scope_campus) throw Error("外部顾问必须选择或填写限定校区");
     await api("accounts/" + u.id, "PATCH", {
       name: d.name,
       roles,
+      scope_campus,
       active: active.checked,
       version: u.version,
     });
@@ -3150,7 +3229,7 @@ async function lessonForm(c, row = {}) {
         student_ids: [
           ...form.querySelectorAll("[name=student_ids]:checked"),
         ].map((i) => i.value),
-        force: force.checked,
+        force: me?.user?.roles?.includes("external_consultant") ? false : force.checked,
         ...(row.id ? { version: row.version } : {}),
       },
     );
@@ -3159,8 +3238,10 @@ async function lessonForm(c, row = {}) {
       conflictNotice.textContent =
         "未保存：" + why + "。请调整时间、教师或教室后重试。";
       conflictNotice.hidden = false;
-      forceBox.hidden = false;
-      forceBox.dataset.why = why;
+      if (!me?.user?.roles?.includes("external_consultant")) {
+        forceBox.hidden = false;
+        forceBox.dataset.why = why;
+      }
       conflictNotice.focus({ preventScroll: true });
       conflictNotice.scrollIntoView({ block: "center", behavior: "instant" });
       return;

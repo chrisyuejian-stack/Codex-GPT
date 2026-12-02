@@ -12,7 +12,7 @@
   const old = { accounts, settingsPage, logs };
   const inPage = (c) => !!c?.closest?.(".v-content") && !c.closest(".ui-overlay, .ui-sheet, .v-detail");
   const supervisor = () => me.user.roles.includes("supervisor");
-  const ROLE = { supervisor: ["主管", "info"], consultant: ["顾问", "info"], academic: ["教务", "info"], finance: ["财务", "info"], teacher: ["教师", "muted"], student: ["学员", "muted"], parent: ["家长", "muted"] };
+  const ROLE = { supervisor: ["主管", "info"], consultant: ["顾问", "info"], academic: ["教务", "info"], finance: ["财务", "info"], external_consultant: ["外部顾问", "info"], teacher: ["教师", "muted"], student: ["学员", "muted"], parent: ["家长", "muted"] };
   function chips(items, current, onPick, label) {
     const box = n("div", null, { class: "v-filter-chips", role: "group", "aria-label": label });
     for (const [key, text, count] of items) {
@@ -59,7 +59,7 @@
     const data = await api("accounts?offset=" + offset);
     const items = data.items;
     const again = () => accountsV(c, offset);
-    const staff = items.filter((u) => u.roles.some((r) => ["supervisor", "consultant", "academic", "finance"].includes(r))).length,
+    const staff = items.filter((u) => u.roles.some((r) => ["supervisor", "consultant", "academic", "finance", "external_consultant"].includes(r))).length,
       students = items.filter((u) => u.roles.includes("student")).length;
     vHead?.sub(data.total > items.length ? "共 " + data.total + " 个账号" : "员工账号 " + staff + " · 学员账号 " + students);
     vHead?.actions(
@@ -87,6 +87,7 @@
         value: (u) => {
           const w = n("span", null, { class: "v-lead-tags" });
           for (const r of u.roles) w.append(chip(ROLE[r]?.[0] || r, ROLE[r]?.[1] || "muted"));
+          if (u.roles.includes("external_consultant") && u.scope_campus) w.append(chip(u.scope_campus, "muted"));
           return w;
         },
       },

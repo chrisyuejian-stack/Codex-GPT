@@ -542,7 +542,12 @@
       if (knownConflicts(row, row.start_at, rows, details, blocks).length)
         button.classList.add("has-conflict");
       decorate?.(button, row);
-      if (canMove && row.status === "planned" && !row.source_course_id) {
+      if (row.campus_editable === false) {
+        button.classList.add("is-campus-readonly");
+        const tag = n("span", "他校区·只读", { class: "fq-sc-ro-badge" });
+        head.append(tag);
+      }
+      if (canMove && row.status === "planned" && !row.source_course_id && row.campus_editable !== false) {
         button.setAttribute(
           "aria-description",
           "空格进入移动，方向键调整时间，Enter保存，Escape取消",
@@ -920,7 +925,7 @@
       if (mobile.matches && canMove) {
         const tools = n("div", null, { class: "mobile-move-tools" });
         for (const row of list.filter(
-          (x) => x.status === "planned" && !x.source_course_id,
+          (x) => x.status === "planned" && !x.source_course_id && x.campus_editable !== false,
         ))
           tools.append(
             b(
