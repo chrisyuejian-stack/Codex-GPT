@@ -646,21 +646,23 @@
   // 与 c2 版接口和规则完全一致，只重排信息：先把“扣谁多少、扣完剩多少、课酬怎么算”讲清楚再确认。
   const c2Lesson = lessonDetail;
   lessonDetail = async (c, row) => {
-    // 课程资料与点评同时请求。
-    const reviewP = enabled("comments", "read") || row.status === "planned" ? api("lessons/" + row.id + "/review").catch(() => null) : null;
+    const ext = !!me?.user?.roles?.includes("external_consultant");
+    // 课程资料与点评同时请求；外部顾问需从 review 接口读取 participants[].packages 与 can_take_attendance。
+    const reviewP = ext || enabled("comments", "read") || row.status === "planned" ? api("lessons/" + row.id + "/review").catch(() => null) : null;
     const data = { ...row, ...(await api("data/lessons/" + row.id)).record };
     if (data.source_course_id) return c2Lesson(c, row);
-    const participants = [...data.participants].sort(
-      (a, b) =>
-        a.student_name.localeCompare(b.student_name, "zh-CN") || a.id.localeCompare(b.id),
-    );
+    const participants = [...(data.participants || [])]
+      .map((p) => ({ ...p, student_name: p.student_name || p.name || "" }))
+      .sort(
+        (a, b) =>
+          a.student_name.localeCompare(b.student_name, "zh-CN") || a.id.localeCompare(b.id),
+      );
     const reviewSnap = await reviewP;
     // 老师已提交出勤、等员工确认的课：不能再走普通销课，只能去确认或退回。
     const sub = reviewSnap?.submission,
       pendingAtt =
         (sub ? sub.status === "pending" && sub.kind !== "comments" : data.review_status === "pending" && data.review_kind !== "comments");
-    const ext = !!me?.user?.roles?.includes("external_consultant");
-    const campusEditable = data.campus_editable !== false;
+    const campusEditable = (reviewSnap?.campus_editable ?? data.campus_editable) !== false && (!ext || reviewSnap?.can_take_attendance !== false || data.status !== "planned");
     const planned = data.status === "planned",
       late = planned && Date.parse(data.start_at) < Date.now(),
       canMark = planned && enabled("attendance", "update") && !pendingAtt;
@@ -815,7 +817,7 @@
     // 课后点评
     const publicText = UI.field({ label: "本节点评（全班可见）", type: "textarea", required: false }),
       personInputs = new Map();
-    if (enabled("comments", "read")) {
+    if (!ext && enabled("comments", "read")) {
       publicText.input.value =
         reviewSnapshot?.published?.find((x) => x.student_id === null)?.text || "";
       publicText.input.placeholder = "本课内容、课后作业、老师点评";
@@ -898,7 +900,32 @@
       summary.append(ul);
     }
     async function refreshPreview() {
-      if ((!enabled("packages") && !(ext && canEditMark)) || !campusEditable) {
+      if (ext && canEditMark && campusEditable) {
+        const revParts = reviewSnapshot?.participants || [];
+        const reqUnits = Number(data.units || 1);
+        const items = participants.map((p) => {
+          const rp = revParts.find((x) => x.id === p.id || x.student_id === p.student_id);
+          const allPkgs = rp?.packages || [];
+          const matched = allPkgs.filter((pk) => !data.course_type_id || pk.course_type_id === data.course_type_id);
+          const pool = matched.length ? matched : allPkgs;
+          const best = pool.find((pk) => Number(pk.remaining_units || 0) > 0) || pool[0] || null;
+          const isLeave = draft.get(p.id) === "student_leave";
+          return {
+            id: p.id,
+            student_id: p.student_id,
+            student_name: p.student_name,
+            unlimited: false,
+            required_units: isLeave ? 0 : reqUnits,
+            available_units: best ? Number(best.remaining_units || 0) : 0,
+            valid_to: best?.valid_to || null,
+          };
+        });
+        preview = { items, blocked: [], locked: false, valid: true };
+        renderRoster();
+        renderSummary();
+        return;
+      }
+      if (!enabled("packages") || !campusEditable) {
         renderRoster();
         renderSummary();
         return;
@@ -941,6 +968,7 @@
     }
     async function publishComments() {
       if (
+        ext ||
         !enabled("comments", "correct") ||
         (!publicText.input.value && ![...personInputs.values()].some((x) => x.value))
       )
@@ -948,7 +976,7 @@
       try {
         await api("lessons/" + data.id + "/comments", "PUT", {
           operation_id: operation(),
-          comment_fingerprint: reviewSnapshot.comment_fingerprint,
+          comment_fingerprint: reviewSnapshot?.comment_fingerprint,
           public_text: publicText.input.value,
           people: participants.map((p) => ({
             participant_id: p.id,
@@ -980,8 +1008,7 @@
           if (done.blocked?.length)
             notice(
               (done.committed ? "已销课。" : "这节课没有可销课的学员。") +
-                done.blocked.map((b) => b.student_name || "学员").join("、") +
-                " 超过欠课上限，仍待销课。",
+                done.blocked.map((b) => b.reason || ((b.student_name || "学员") + " 超过欠课上限，仍待销课")).join("；"),
             );
           if (!done.committed) return;
           await publishComments();

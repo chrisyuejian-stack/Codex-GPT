@@ -3229,7 +3229,7 @@ async function lessonForm(c, row = {}) {
         student_ids: [
           ...form.querySelectorAll("[name=student_ids]:checked"),
         ].map((i) => i.value),
-        force: force.checked,
+        force: me?.user?.roles?.includes("external_consultant") ? false : force.checked,
         ...(row.id ? { version: row.version } : {}),
       },
     );
@@ -3238,8 +3238,10 @@ async function lessonForm(c, row = {}) {
       conflictNotice.textContent =
         "未保存：" + why + "。请调整时间、教师或教室后重试。";
       conflictNotice.hidden = false;
-      forceBox.hidden = false;
-      forceBox.dataset.why = why;
+      if (!me?.user?.roles?.includes("external_consultant")) {
+        forceBox.hidden = false;
+        forceBox.dataset.why = why;
+      }
       conflictNotice.focus({ preventScroll: true });
       conflictNotice.scrollIntoView({ block: "center", behavior: "instant" });
       return;

@@ -272,6 +272,22 @@ test.describe("#18 顾问端学生视角与 #19 外部顾问（杭州校区限�
           participants_summary: { count: 1, names: ["林思语"] },
         },
         {
+          id: "les_hz_plan",
+          course_type_id: "ct_1",
+          course_name: "杭州线上陪练课",
+          teacher_id: "t_1",
+          teacher_name: "李老师",
+          location_id: null,
+          location_name: "",
+          mode: "online",
+          start_at: `${nowDay}T16:00:00+08:00`,
+          duration: 45,
+          units: 1,
+          status: "planned",
+          campus_editable: true,
+          participants_summary: { count: 1, names: ["林思语"] },
+        },
+        {
           id: "les_hz_done",
           course_type_id: "ct_1",
           course_name: "杭州钢琴课",
@@ -379,7 +395,31 @@ test.describe("#18 顾问端学生视角与 #19 外部顾问（杭州校区限�
               status: "planned",
               campus_editable: false,
               version: 1,
-              participants: [{ id: "lp_1", student_id: "stu_1", student_name: "林思语", attendance: "planned" }],
+              participants: [{ id: "lp_1", student_id: "stu_1", name: "林思语", attendance: "planned" }],
+            },
+          }),
+        });
+      });
+      await page.route("**/api/data/lessons/les_hz_plan", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            record: {
+              id: "les_hz_plan",
+              course_type_id: "ct_1",
+              course_name: "杭州线上陪练课",
+              teacher_name: "李老师",
+              location_id: null,
+              location_name: "",
+              mode: "online",
+              start_at: `${nowDay}T16:00:00+08:00`,
+              duration: 45,
+              units: 1,
+              status: "planned",
+              campus_editable: true,
+              version: 1,
+              participants: [{ id: "lp_3", student_id: "stu_1", name: "林思语", attendance: "planned" }],
             },
           }),
         });
@@ -400,13 +440,36 @@ test.describe("#18 顾问端学生视角与 #19 外部顾问（杭州校区限�
               status: "completed",
               campus_editable: true,
               version: 2,
-              participants: [{ id: "lp_2", student_id: "stu_1", student_name: "林思语", attendance: "attended", deducted: 1 }],
+              participants: [{ id: "lp_2", student_id: "stu_1", name: "林思语", attendance: "attended", deducted: 1 }],
             },
           }),
         });
       });
       await page.route("**/api/lessons/*/review", async (route) => {
-        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ submission: null, published: [] }) });
+        const url = route.request().url();
+        const isPlan = url.includes("les_hz_plan");
+        const isRo = url.includes("les_hq_ro");
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            campus_editable: !isRo,
+            can_take_attendance: !isRo,
+            can_review: false,
+            submission: null,
+            published: [],
+            participants: isPlan
+              ? [
+                  {
+                    id: "lp_3",
+                    student_id: "stu_1",
+                    name: "林思语",
+                    packages: [{ id: "pkg_hz", course_type_id: "ct_1", course_name: "杭州钢琴包", remaining_units: 8, valid_to: "2027-06-30" }],
+                  },
+                ]
+              : [],
+          }),
+        });
       });
 
       await page.evaluate(() => { location.hash = ""; });
@@ -430,6 +493,16 @@ test.describe("#18 顾问端学生视角与 #19 外部顾问（杭州校区限�
       await expect(roDrawer.getByRole("button", { name: "改时间" })).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(roDrawer).toBeHidden();
+
+      // 点开杭州可编辑线上课：按 review.participants[].packages 展示剩余课时与确认销课按钮，不发 403 preview 请求
+      const planLesson = page.locator(info.project.use.isMobile ? '.fq-lc:has-text("杭州线上陪练课")' : '[data-lesson="les_hz_plan"]').first();
+      await (info.project.use.isMobile ? planLesson.locator(".fq-lc-who") : planLesson).click();
+      const planDrawer = topSheet(page);
+      await expect(planDrawer).toContainText("林思语");
+      await expect(planDrawer).toContainText("课时余 8");
+      await expect(planDrawer.getByRole("button", { name: "确认销课" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(planDrawer).toBeHidden();
 
       // 点开杭州已销课课程：确认隐藏「撤销销课」并提示联系总部
       const doneLesson = page.locator(info.project.use.isMobile ? '.fq-lc:has-text("杭州钢琴课")' : '[data-lesson="les_hz_done"]').first();
