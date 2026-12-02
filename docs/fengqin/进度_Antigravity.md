@@ -127,3 +127,13 @@
     - 零 Mock `TEST_BUNDLE=1` 全真 Playwright 联调（真实建杭州校区教室、老师多选标签保存、创建外部顾问账号与改密重登、外部顾问默认落 `#schedule-week` 导航裁剪、总部课只读、`杭州校区` 课读取真实余量并提交「确认销课」、已销课禁止撤回、学员页仅见杭州锚点学生且手机号明文）：**1/1 通过（20.1s，0 控制台错误 / 0 非预期 4xx/5xx）** ✅。
 - **下一步**：待用户合入 **PR #46** 与 **PR #47** 至 `main` 后，由 Antigravity 基于最新 `main` 补做全量 `0036` 临时库迁移演练，并按《部署手册》执行生产 D1 迁移与 Cloudflare 部署上线。
 
+## 2026-12-02：`main@96004e4` 合并、`0036` 临时库演练与生产上线
+
+- **主干验证**（`main@96004e4`，合入 PR #46 与 PR #47 后）：`npm run build`（SW `0db5457243fc`）、`npm run test:migrations:preflight`（36 份迁移、84 表 / 4 视图 / 63 索引 / 70 触发器、`foreignKeys: 0`、`integrity: "ok"`）、`npm test`（**402/402**）与 `TEST_BUNDLE=1 npm test`（**402/402**）全部通过。
+- **临时库演练**：在 APAC 创建临时库 `fengqin-parity-tmp`（`bda0a9e1-241b-4d79-b6f4-61497303fc4e`），因生产 `tenant_branding` 含 324 KB 大字段超 D1 单句 100 KB 上限且历史行触发 `user_student_reference`，采用 `0001`–`0035` 分块建表 + 拓扑序分块回填重建 0035 基线（与生产库计数、字节 `1,740,800` 完全一致），成功执行 `0036`（16.29ms）并核对三列默认值与读写均通过；演练后已永久删除临时库与 `/tmp` 导出文件（详见 `docs/qa/迁移演练_2026-12-02.md`）。
+- **生产部署与核对**：
+  - 生产 D1 `fengqin-crm-prod` 迁移前 Time Travel 书签：`00000db4-00000000-00005135-a11ff951cb69faab317045a6fdaf2d53`；执行 `migrations/0036_student_view_and_external_consultant.sql`（34.84ms，三列就位、既有行数无异常）。
+  - 紧接着部署备份 Worker `fengqin-backup-prod`（Version `5f1d5ed1-413d-4c0b-b620-900f5e6ce6e3`，`FULL_BACKUP_VERSION = 36`）与 Pages `fengqin-crm-prod`（Deployment `376f2bf7-5a6d-489c-90d7-c25cfcaefb17`，`stage: deploy / success`）。
+  - 只读线上核对：`GET /api/setup` 返回 `{"initialized":true}`；`/login` 静态资源 `tenant.css?v=33868131cc21` 与 `tenant.js?v=4bab9947a4e1` SHA-256 与本地 `dist/` 完全一致；未登录访问 `/api/tools/leads`、`/api/c2/students`、`/api/teacher/today`、`/api/settings/institution`、`/api/c3/report/earned` 及 `/api/c3/students/s1/student-view` 均返回 `401`；Chrome 无头检查 `/login` 无横向溢出且无 `pageerror`。
+
+
