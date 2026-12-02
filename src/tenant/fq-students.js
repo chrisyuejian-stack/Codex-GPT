@@ -941,6 +941,15 @@
       S.key = "";
       D.cache.clear();
     }
+    if (id && tab === "student-view" && canStudentView()) {
+      vHead?.sub("");
+      vHead?.actions();
+      c.dataset.page = "student-view";
+      await globalThis.ChannelFqStudent?.renderPage?.(c, id, {
+        back: () => R().goStudent(id, "overview"),
+      });
+      return;
+    }
     if (phone() && id) {
       const wrap = await detailView(c, id, tab, true);
       c.replaceChildren(wrap);
@@ -990,7 +999,7 @@
       c.__soft = (key) => {
         if (phone() || !c.querySelector(":scope > .fq-st-split")) return false;
         const r = R().parseStudentHash(key);
-        if (!r) return false;
+        if (!r || r[1] === "student-view") return false;
         swapDetail(c, r[0], r[1]);
         return true;
       };
@@ -1046,6 +1055,7 @@
   }
 
   function openStudentViewDrawer(id, row) {
+    if (R()?.goStudent) return R().goStudent(id, "student-view");
     return globalThis.ChannelFqStudent?.openDrawer?.(id, row);
   }
 

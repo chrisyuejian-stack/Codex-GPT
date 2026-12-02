@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createHarness, topSheet, waitAppReady } from "./helpers.mjs";
+import { createHarness, topSheet, waitAppReady, assertNoOverflow } from "./helpers.mjs";
 
 const MOCK_STUDENT_VIEW = {
   student: { id: "stu_1", name: "林思语", nickname: "", status: "active" },
@@ -60,7 +60,7 @@ const MOCK_STUDENT_VIEW = {
 };
 
 test.describe("#18 顾问端学生视角与 #19 外部顾问（杭州校区限定）前端回归", () => {
-  test("@smoke #18 顾问端学生视角实时切换/保存 与 学员端 student_view 隔离", async ({ browser, request }, info) => {
+  test("@smoke #18 顾问端学生视角整体页面、电脑/手机真实比例预览与实时隔离", async ({ browser, request }, info) => {
     const h = await createHarness(browser, request, info, ["supervisor", "student"]);
     try {
       const page = await h.openApp("supervisor", "#students");
@@ -112,33 +112,81 @@ test.describe("#18 顾问端学生视角与 #19 外部顾问（杭州校区限�
         await svBtn.click();
       }
 
-      const sheet = topSheet(page);
-      await expect(sheet).toBeVisible();
-      await expect(sheet).toContainText("学生视角");
-      await expect(sheet.locator(".fq-student.fq-st-preview")).toBeVisible();
-      await expect(sheet.locator(".fq-student.fq-st-preview")).toContainText("Next lesson");
+      // 整体页面工作区（不使用半页抽屉），URL 进入 *-student-view
+      await expect(page.locator("dialog.fq-st-sv-drawer")).toHaveCount(0);
+      const svPage = page.locator(".fq-st-sv-page");
+      await expect(svPage).toBeVisible();
+      await expect(svPage).toContainText("学生视角");
+      expect(page.url()).toContain("-student-view");
+      await assertNoOverflow(page, "学生视角整体页面");
 
-      // 将「我的课表」设为隐藏：预览立即隐藏 Next lesson 与课表导航
-      const schedGroup = sheet.locator('[role="group"][aria-label="我的课表"]');
+      // 1. 电脑端预览：16:10 比例、含留学申请(即将开放)与真实课表周视图
+      const devGroup = svPage.locator('[role="group"][aria-label="预览设备"]');
+      await devGroup.getByRole("button", { name: "电脑端" }).click();
+      const deskStage = svPage.locator(".fq-st-scale-stage.is-desk");
+      await expect(deskStage).toBeVisible();
+      await expect(svPage.locator(".fq-student.fq-st-preview.is-desk")).toContainText("Next lesson");
+      await expect(svPage.locator(".fq-student.fq-st-preview.is-desk .fq-st-side")).toContainText("留学申请");
+      await expect(svPage.locator(".fq-student.fq-st-preview.is-desk .fq-st-side")).toContainText("即将开放");
+      const deskRatio = await deskStage.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width / r.height;
+      });
+      expect(deskRatio).toBeGreaterThan(1.52);
+      expect(deskRatio).toBeLessThan(1.68);
+      await svPage.locator('.fq-student.fq-st-preview.is-desk .fq-st-side [data-key="schedule"]').click();
+      await expect(svPage.locator(".fq-student.fq-st-preview.is-desk .v-m-weeknav")).toBeVisible();
+      await svPage.locator('.fq-student.fq-st-preview.is-desk .fq-st-side [data-key="home"]').click();
+
+      // 2. 手机端预览：390×844 真实比例、首页 header 叠层 data-view="home"、底部导航钉底与「我的」完整菜单
+      await devGroup.getByRole("button", { name: "手机端" }).click();
+      const phoneStage = svPage.locator(".fq-st-scale-stage.is-phone");
+      await expect(phoneStage).toBeVisible();
+      const phoneBox = svPage.locator(".fq-student.fq-st-preview.is-phone");
+      await expect(phoneBox).toHaveAttribute("data-view", "home");
+      const phoneMetrics = await phoneStage.evaluate((stageEl) => {
+        const sr = stageEl.getBoundingClientRect();
+        const box = stageEl.querySelector(".fq-student.fq-st-preview.is-phone");
+        const body = box.querySelector(".fq-st-body");
+        const tabs = box.querySelector(".fq-st-tabs");
+        const br = box.getBoundingClientRect();
+        const tr = tabs.getBoundingClientRect();
+        return {
+          aspect: sr.width / sr.height,
+          marginTop: parseFloat(getComputedStyle(body).marginTop),
+          tabsBottomGap: Math.abs(br.bottom - tr.bottom),
+        };
+      });
+      expect(phoneMetrics.aspect).toBeGreaterThan(0.43);
+      expect(phoneMetrics.aspect).toBeLessThan(0.49);
+      expect(phoneMetrics.marginTop).toBeLessThan(0);
+      expect(phoneMetrics.tabsBottomGap).toBeLessThan(3);
+
+      await phoneBox.locator('.fq-st-tabs [data-key="my"]').click();
+      await expect(phoneBox).toContainText("修改密码");
+      await expect(phoneBox).toContainText("登录设备");
+      await expect(phoneBox).toContainText("退出登录");
+      await phoneBox.locator('.fq-st-tabs [data-key="schedule"]').click();
+      await expect(phoneBox.locator(".v-m-weeknav")).toBeVisible();
+      await phoneBox.locator('.fq-st-tabs [data-key="home"]').click();
+
+      // 3. 开关联动：隐藏「我的课表」-> 立即移除 Next lesson；开启「缴费记录」并保存后返回学员页
+      const schedGroup = svPage.locator('[role="group"][aria-label="我的课表"]');
       await schedGroup.getByRole("button", { name: "隐藏" }).click();
-      await expect(sheet.locator(".fq-student.fq-st-preview")).not.toContainText("Next lesson");
+      await expect(svPage.locator(".fq-student.fq-st-preview")).not.toContainText("Next lesson");
 
-      // 将「缴费记录」设为显示：手机端/桌面端切换预览设备并保存
-      const payGroup = sheet.locator('[role="group"][aria-label="缴费记录"]');
+      const payGroup = svPage.locator('[role="group"][aria-label="缴费记录"]');
       await payGroup.getByRole("button", { name: "显示" }).click();
 
-      const devGroup = sheet.locator('[role="group"][aria-label="预览设备"]');
-      await devGroup.getByRole("button", { name: "手机端" }).click();
-      await expect(sheet.locator(".fq-student.fq-st-preview.is-phone")).toBeVisible();
-
-      await sheet.getByRole("button", { name: "保存设置" }).click();
-      await expect(sheet).toBeHidden();
-      expect(savedBody?.view_options).toEqual({
+      await svPage.getByRole("button", { name: "保存设置" }).click();
+      await expect.poll(() => savedBody?.view_options).toEqual({
         schedule: false,
         comments: null,
         balance: null,
         payments: true,
       });
+      await svPage.getByRole("button", { name: "← 返回学员" }).click();
+      await expect(page.locator(".fq-st-detail")).toBeVisible();
 
       // 验证学员端真正读取 me.student_view 并隐藏对应区块
       const stuPage = await h.openApp("student");

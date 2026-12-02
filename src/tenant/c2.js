@@ -35,7 +35,7 @@
     ).join("");
   const parseStudentHash = (hash) => {
     const m =
-      /^student-([a-f0-9]{2,200})(?:-(overview|schedule|packages|records|payments|followup|stages|parents|plans|repertoire|more))?$/.exec(
+      /^student-([a-f0-9]{2,200})(?:-(overview|schedule|packages|records|payments|followup|stages|parents|plans|repertoire|more|student-view))?$/.exec(
         hash,
       );
     if (!m || m[1].length % 2) return null;
