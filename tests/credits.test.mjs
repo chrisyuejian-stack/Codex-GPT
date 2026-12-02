@@ -268,7 +268,9 @@ test("第三阶段：教务金额按HTTP裁剪且提交不覆盖；关闭学员�
     f.restore();
   }
 });
-test("第三阶段：锁月拒绝、乐观并发、跨机构写入及混合班课补课状态", async () => {
+test("第三阶段：锁月拒绝、乐观并发、跨机构写入及混合班课补课状态", async (t) => {
+  // 销课样本及锁月均为 2026-11，余额调整使用北京当天；固定日期避免跨月后误测未锁月份。
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-14T12:00:00+08:00") });
   const f = await fixture();
   try {
     const s = { ...(await setup(f, 2)), f };

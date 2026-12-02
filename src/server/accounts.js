@@ -22,20 +22,30 @@ export function rolesInput(input) {
         ![
           "supervisor",
           "consultant",
+          "external_consultant",
           "academic",
           "finance",
           "teacher",
           "student",
         ].includes(x),
     ) ||
-    (input.some((x) => ["teacher", "student"].includes(x)) &&
+    (input.some((x) => ["teacher", "student", "external_consultant"].includes(x)) &&
       input.length !== 1)
   )
     fail(400, "角色组合不正确");
   return input;
 }
+export function accountCampus(roles, value = "") {
+  if (typeof value !== "string") fail(400, "校区范围必须为字符串");
+  const campus = value.trim();
+  if (roles.includes("external_consultant")) {
+    if (roles.length !== 1 || !campus || campus.length > 50) fail(400, "外部顾问必须单独使用角色并指定 1–50 字校区");
+  } else if (campus) fail(400, "其他角色不能设置校区范围");
+  return campus;
+}
 export async function createAccount(env, tenant, actor, policy, data) {
   const roles = rolesInput(data.roles);
+  const scopeCampus = accountCampus(roles, data.scope_campus);
   {
     requireCan(
       actor,
@@ -87,6 +97,7 @@ export async function createAccount(env, tenant, actor, policy, data) {
       phone_enc: await encrypt(env, mobile, tenant.id + ":phone"),
       phone_last4: mobile.slice(-4),
       roles: JSON.stringify(roles),
+      scope_campus: scopeCampus,
       teacher_id: teacherId,
       student_id: studentId,
       ...(await newPassword(env, password)),

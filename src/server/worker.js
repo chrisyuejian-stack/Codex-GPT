@@ -1,3 +1,6 @@
+import { studentViewApi } from "./student-view.js";
+import { effectiveStudentView } from "./student-view-options.js";
+import { externalConsultantApi } from "./external-consultant.js";
 import {todoActionsApi,todoActionsPath} from './todo-actions.js';
 import {todoInboxApi,todoInboxPath} from './todo-inbox.js';
 import {fullBackupApi,fullBackupPath} from './full-backup.js';
@@ -69,6 +72,7 @@ import { modules, can, publicUser, projectRecord } from "./permissions.js";
 import {
   requireCan,
   rolesInput,
+  accountCampus,
   createAccount,
   resetAccount,
 } from "./accounts.js";
@@ -199,7 +203,7 @@ const tenantAuthenticatedApi = (path) =>
     path,
   ) ||
   /^\/api\/c[23]\//.test(path) ||
-  /^\/api\/students\/[^/]+\/fixed-rules$/.test(path) ||
+  /^\/api\/students\/[^/]+\/(?:fixed-rules|phone)$/.test(path) ||
   [
     "/api/imports/template",
     "/api/imports/preview",
@@ -362,6 +366,22 @@ async function tenantApi(req, env, resolved, url, context) {
   )
     fail(403, "请先修改初始密码", "PASSWORD_CHANGE_REQUIRED");
 
+  if (user.roles.includes("student")) {
+    const student = await r.businessGet("students", user.student_id);
+    if (!student || student.status !== "active") fail(401, "学员档案不可用", "SESSION_INVALID");
+    user = { ...user, student_view: effectiveStudentView(policy, student.view_options) };
+    const gate = path === '/api/schedule' || path === '/api/schedule-next' ? 'schedule'
+      : (['/api/student/comments','/api/c3/student-comments'].includes(path) || path.startsWith('/api/student/media/')) ? 'comments'
+      : /^\/api\/(?:credits|data)\/packages(?:\/|$)/.test(path) ? 'balance'
+      : /^\/api\/credits\/payments(?:\/|$)/.test(path) ? 'payments' : null;
+    if(gate && !user.student_view[gate]) fail(403,'该学员端显示项已关闭','PERMISSION_DENIED');
+  }
+  if (!context?.externalChecked && user.roles.includes("external_consultant"))
+    return externalConsultantApi(req, env, resolved, user, policy, url,
+      (next) => tenantApi(next, env, resolved, new URL(next.url), {user,policy,externalChecked:true}));
+  const studentView = await studentViewApi(req,env,resolved,user,policy,
+    (child, studentUser) => tenantApi(child, env, {...resolved,relative:new URL(child.url).pathname},new URL(child.url), {user:studentUser,policy}));
+  if (studentView !== undefined) return studentView;
   const actionResult=await todoActionsApi(req,env,resolved,user,policy,url);
   if(actionResult!==undefined)return actionResult;
   const inboxResult=await todoInboxApi(req,env,resolved,user,policy,url);
@@ -527,7 +547,10 @@ async function tenantApi(req, env, resolved, url, context) {
   )
     return json(await creditApi(req, env, t, user, policy, path, url, body));
   if (path.startsWith("/api/data/"))
-    return json(await businessApi(req, env, t, user, policy, path, url, body));
+    return json(await businessApi(
+      req.method === "PUT" && /^\/api\/data\/teachers\/[^/]+$/.test(path)
+        ? new Request(req,{method:"PATCH"}) : req,
+      env, t, user, policy, path, url, body));
   if (path === "/api/templates/generate" && req.method === "POST")
     return json(
       await generateTemplates(req, env, t, user, policy, await body(req)),
@@ -535,6 +558,7 @@ async function tenantApi(req, env, resolved, url, context) {
   if (path === "/api/me" && req.method === "GET") {
     return json({
       user: publicUser(user),
+      ...(user.roles.includes("student") ? {student_view:user.student_view} : {}),
       labels: {
         import_headers: IMPORT_HEADERS,
         lead_stages: LEAD_STAGES,
@@ -792,11 +816,12 @@ async function tenantApi(req, env, resolved, url, context) {
     if (!target) fail(404, "不存在");
     if (!m[2] && req.method === "GET")
       return json({ user: publicUser(target) });
-    if (!m[2] && req.method === "PATCH") {
+    if (!m[2] && ["PATCH","PUT"].includes(req.method)) {
       requireCan(user, policy, "accounts", "update", target);
       const d = await body(req);
       const roles = rolesInput(d.roles);
       const previousRoles = JSON.parse(target.roles);
+      if(!roles.some(r=>["teacher","student"].includes(r)) && (d.teacher_id || d.student_id)) fail(400,"员工账号不能关联个人档案");
       if (
         roles.some((x) => ["teacher", "student"].includes(x)) ||
         previousRoles.some((x) => ["teacher", "student"].includes(x))
@@ -820,6 +845,7 @@ async function tenantApi(req, env, resolved, url, context) {
         {
           name: string(d.name, "姓名", 50),
           roles: JSON.stringify(roles),
+          scope_campus: accountCampus(roles,d.scope_campus),
           active: d.active ? 1 : 0,
           ...(d.phone !== undefined
             ? {
@@ -941,7 +967,7 @@ function errorResponse(e, env, url) {
             {
               error: e.message,
               code: e.code,
-              ...(e.details ? { details: e.details } : {}),
+              ...(e.details && !env.__externalConsultant ? { details: e.details } : {}),
             },
             e.status,
           );

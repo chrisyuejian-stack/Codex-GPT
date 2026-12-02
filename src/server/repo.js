@@ -1,3 +1,4 @@
+import { assertCampusChanges } from "./campus-scope.js";
 import {fullBackupTables} from './full-backup-format.js';
 import { effectiveAIConfig } from './ai-config.js';
 
@@ -404,6 +405,7 @@ const businessSql = {
   },
   students: {
     columns: [
+      "view_options",
       "name",
       "gender",
       "birth_year",
@@ -431,14 +433,15 @@ const businessSql = {
     list: "SELECT p.*,u.id AS account_id,u.active AS account_active FROM students p LEFT JOIN users u ON u.tenant_id=p.tenant_id AND u.student_id=p.id AND u.deleted_at IS NULL WHERE p.tenant_id=? AND p.deleted_at IS NULL ORDER BY p.sort_order,p.id LIMIT 200 OFFSET ?",
     get: "SELECT p.*,u.id AS account_id,u.active AS account_active FROM students p LEFT JOIN users u ON u.tenant_id=p.tenant_id AND u.student_id=p.id AND u.deleted_at IS NULL WHERE p.tenant_id=? AND p.id=? AND p.deleted_at IS NULL",
     insert:
-      "INSERT INTO students(tenant_id,id,name,gender,birth_year,school,grade,direction,phone_enc,parent_name,parent_phone_enc,status,notes,sort_order,billing_mode,report_class_id,source_lead_id,nickname,parent_consent_media,created_at,created_by,updated_at,updated_by,version,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO students(tenant_id,id,view_options,name,gender,birth_year,school,grade,direction,phone_enc,parent_name,parent_phone_enc,status,notes,sort_order,billing_mode,report_class_id,source_lead_id,nickname,parent_consent_media,created_at,created_by,updated_at,updated_by,version,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     update:
-      "UPDATE students SET name=?,gender=?,birth_year=?,school=?,grade=?,direction=?,phone_enc=?,parent_name=?,parent_phone_enc=?,status=?,notes=?,sort_order=?,billing_mode=?,report_class_id=?,source_lead_id=?,nickname=?,parent_consent_media=?,created_at=?,created_by=?,updated_at=?,updated_by=?,version=?,deleted_at=? WHERE tenant_id=? AND id=?",
+      "UPDATE students SET view_options=?,name=?,gender=?,birth_year=?,school=?,grade=?,direction=?,phone_enc=?,parent_name=?,parent_phone_enc=?,status=?,notes=?,sort_order=?,billing_mode=?,report_class_id=?,source_lead_id=?,nickname=?,parent_consent_media=?,created_at=?,created_by=?,updated_at=?,updated_by=?,version=?,deleted_at=? WHERE tenant_id=? AND id=?",
     guard:
       "INSERT INTO mutation_guards(tenant_id,id,expected,actual) SELECT ?,?,?,COALESCE((SELECT version FROM students WHERE tenant_id=? AND id=? AND deleted_at IS NULL),-1)",
   },
   teachers: {
     columns: [
+      "campuses",
       "name",
       "phone_enc",
       "subjects",
@@ -456,9 +459,9 @@ const businessSql = {
     list: "SELECT p.*,u.id AS account_id,u.active AS account_active FROM teachers p LEFT JOIN users u ON u.tenant_id=p.tenant_id AND u.teacher_id=p.id AND u.deleted_at IS NULL WHERE p.tenant_id=? AND p.deleted_at IS NULL ORDER BY p.sort_order,p.id LIMIT 200 OFFSET ?",
     get: "SELECT p.*,u.id AS account_id,u.active AS account_active FROM teachers p LEFT JOIN users u ON u.tenant_id=p.tenant_id AND u.teacher_id=p.id AND u.deleted_at IS NULL WHERE p.tenant_id=? AND p.id=? AND p.deleted_at IS NULL",
     insert:
-      "INSERT INTO teachers(tenant_id,id,name,phone_enc,subjects,employment,status,sort_order,created_at,created_by,updated_at,updated_by,version,deleted_at,show_in_timetable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,1))",
+      "INSERT INTO teachers(tenant_id,id,campuses,name,phone_enc,subjects,employment,status,sort_order,created_at,created_by,updated_at,updated_by,version,deleted_at,show_in_timetable) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,1))",
     update:
-      "UPDATE teachers SET name=?,phone_enc=?,subjects=?,employment=?,status=?,sort_order=?,created_at=?,created_by=?,updated_at=?,updated_by=?,version=?,deleted_at=?,show_in_timetable=COALESCE(?,show_in_timetable) WHERE tenant_id=? AND id=?",
+      "UPDATE teachers SET campuses=?,name=?,phone_enc=?,subjects=?,employment=?,status=?,sort_order=?,created_at=?,created_by=?,updated_at=?,updated_by=?,version=?,deleted_at=?,show_in_timetable=COALESCE(?,show_in_timetable) WHERE tenant_id=? AND id=?",
     guard:
       "INSERT INTO mutation_guards(tenant_id,id,expected,actual) SELECT ?,?,?,COALESCE((SELECT version FROM teachers WHERE tenant_id=? AND id=? AND deleted_at IS NULL),-1)",
   },
@@ -2557,7 +2560,7 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
     async c3Teachers(from, to) {
       scoped();
       return all(
-        "SELECT t.id,t.name,t.status,t.employment,t.subjects,t.version,(SELECT COUNT(*) FROM lessons l WHERE l.tenant_id=t.tenant_id AND (l.teacher_id=t.id OR l.assistant_id=t.id) AND l.start_at>=? AND l.start_at<? AND l.deleted_at IS NULL AND l.status<>'cancelled') week_count,(SELECT GROUP_CONCAT(DISTINCT c.name) FROM lessons l JOIN course_types c ON c.tenant_id=l.tenant_id AND c.id=l.course_type_id WHERE l.tenant_id=t.tenant_id AND (l.teacher_id=t.id OR l.assistant_id=t.id) AND l.deleted_at IS NULL) course_names FROM teachers t WHERE t.tenant_id=? AND t.deleted_at IS NULL ORDER BY t.sort_order,t.id",
+        "SELECT t.id,t.name,t.status,t.employment,t.subjects,t.campuses,t.version,(SELECT COUNT(*) FROM lessons l WHERE l.tenant_id=t.tenant_id AND (l.teacher_id=t.id OR l.assistant_id=t.id) AND l.start_at>=? AND l.start_at<? AND l.deleted_at IS NULL AND l.status<>'cancelled') week_count,(SELECT GROUP_CONCAT(DISTINCT c.name) FROM lessons l JOIN course_types c ON c.tenant_id=l.tenant_id AND c.id=l.course_type_id WHERE l.tenant_id=t.tenant_id AND (l.teacher_id=t.id OR l.assistant_id=t.id) AND l.deleted_at IS NULL) course_names FROM teachers t WHERE t.tenant_id=? AND t.deleted_at IS NULL ORDER BY t.sort_order,t.id",
         from,
         to,
         tenantId,
@@ -3457,6 +3460,45 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
         cache.records.set("schedule_templates:" + row.id, row);
       return rows;
     },
+    async studentViewUpdate(id, v, options, actor) {
+      const old=await this.businessGet('students',id);
+      if(!old || old.version!==v) fail(409,'数据已变化，请刷新后重试');
+      return this.commitBusiness(await this.dataVersion(),[{resource:'students',previous:old,data:{...old,view_options:options,version:old.version+1}}],actor,'students','student_view');
+    },
+    async campusSnapshot(campus) {
+      scoped();
+      // 只绑定两个参数；可见学员不展开 IN 参数，所有范围均在 SQL 内计算。
+      const cte=`WITH visible AS (
+        SELECT DISTINCT p.student_id FROM lesson_participants p
+        JOIN lessons l ON l.tenant_id=p.tenant_id AND l.id=p.lesson_id AND l.deleted_at IS NULL
+        JOIN locations x ON x.tenant_id=l.tenant_id AND x.id=l.location_id AND x.deleted_at IS NULL
+        WHERE p.tenant_id=?1 AND p.deleted_at IS NULL AND x.campus=?2
+      ), readable AS (
+        SELECT l.* FROM lessons l WHERE l.tenant_id=?1 AND l.deleted_at IS NULL AND (
+          EXISTS(SELECT 1 FROM locations x WHERE x.tenant_id=?1 AND x.id=l.location_id AND x.deleted_at IS NULL AND x.campus=?2)
+          OR EXISTS(SELECT 1 FROM lesson_participants p WHERE p.tenant_id=?1 AND p.lesson_id=l.id AND p.deleted_at IS NULL AND p.student_id IN(SELECT student_id FROM visible)))
+      ) `;
+      const queries={
+        students:'SELECT s.* FROM students s WHERE s.tenant_id=?1 AND s.deleted_at IS NULL AND s.id IN(SELECT student_id FROM visible) ORDER BY s.sort_order,s.id',
+        lessons:'SELECT l.*,c.name course_name,g.color category_color,t.name teacher_name,a.name assistant_name,x.name location_name,x.campus FROM readable l LEFT JOIN course_types c ON c.tenant_id=?1 AND c.id=l.course_type_id LEFT JOIN course_categories g ON g.tenant_id=?1 AND g.id=c.category_id LEFT JOIN teachers t ON t.tenant_id=?1 AND t.id=l.teacher_id LEFT JOIN teachers a ON a.tenant_id=?1 AND a.id=l.assistant_id LEFT JOIN locations x ON x.tenant_id=?1 AND x.id=l.location_id',
+        participants:'SELECT p.* FROM lesson_participants p WHERE p.tenant_id=?1 AND p.deleted_at IS NULL AND p.lesson_id IN(SELECT id FROM readable)',
+        teachers:"SELECT t.* FROM teachers t WHERE t.tenant_id=?1 AND t.deleted_at IS NULL AND EXISTS(SELECT 1 FROM json_each(t.campuses) WHERE value=?2 OR value='线上') ORDER BY t.sort_order,t.id",
+        locations:'SELECT * FROM locations WHERE tenant_id=?1 AND deleted_at IS NULL AND campus=?2 ORDER BY sort_order,id',
+        blocks:'SELECT b.* FROM student_schedule_blocks b WHERE b.tenant_id=?1 AND b.deleted_at IS NULL AND b.student_id IN(SELECT student_id FROM visible)',
+        locked:"SELECT month FROM settlements WHERE tenant_id=?1 AND locked=1",
+        revision:'SELECT version FROM tenant_data_versions WHERE tenant_id=?1',
+      };
+      const entries=Object.entries(queries),results=await db.batch(entries.map(([,q])=>sql(cte+q,tenantId,campus)));
+      return Object.fromEntries(entries.map(([key],i)=>[key,results[i].results]));
+    },
+    async campusPackageChoices(lessonId) {
+      scoped();
+      return all(`SELECT p.id,p.student_id,p.course_type_id,c.name course_name,p.valid_to,
+        COALESCE((SELECT ROUND(SUM(x.delta),2) FROM package_transactions x WHERE x.tenant_id=p.tenant_id AND x.package_id=p.id AND x.deleted_at IS NULL),0) remaining_units
+        FROM packages p JOIN course_types c ON c.tenant_id=p.tenant_id AND c.id=p.course_type_id
+        WHERE p.tenant_id=? AND p.deleted_at IS NULL AND p.status='active'
+        AND p.student_id IN(SELECT student_id FROM lesson_participants WHERE tenant_id=? AND lesson_id=? AND deleted_at IS NULL)`,tenantId,tenantId,lessonId);
+    },
     async dataVersion() {
       scoped();
       if (
@@ -3585,7 +3627,7 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
             SELECT template_id,COUNT(DISTINCT id) member_count FROM roster
             WHERE date_from<=?3 AND date_to>=?3 GROUP BY template_id
           )
-          SELECT t.id,t.weekday,t.start_time,t.duration,t.unit_minutes,t.units,
+          SELECT t.id,t.weekday,t.start_time,t.duration,t.unit_minutes,t.units,t.mode,
             CASE WHEN time(t.start_time,'+'||t.duration||' minutes')='00:00:00' THEN '24:00'
               ELSE substr(time(t.start_time,'+'||t.duration||' minutes'),1,5) END end_time,
             c.id course_type_id,c.name course_name,h.id teacher_id,h.name teacher_name,
@@ -3793,6 +3835,7 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
     },
     async commitBusiness(revision, changes, actor, module, action) {
       scoped();
+      assertCampusChanges(env.__campusScope, revision, changes, actor);
       const guard = randomId("guard"),
         t = now(),
         ops = [
@@ -3815,11 +3858,15 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
           ),
         ];
 
+      if(actor.roles?.includes('external_consultant')) ops.push(sql(
+        "INSERT INTO mutation_guards(tenant_id,id,expected,actual) VALUES(?,?,1,(SELECT COUNT(*) FROM users WHERE tenant_id=? AND id=? AND active=1 AND deleted_at IS NULL AND json_array_length(roles)=1 AND json_extract(roles,'$[0]')='external_consultant' AND scope_campus=?))",
+        tenantId,randomId('guard'),tenantId,actor.id,env.__campusScope.campus));
       for (const change of changes) {
         const q = businessSql[change.resource];
         if (!q) throw Error("invalid resource");
         const row = { ...change.data, updated_at: t, updated_by: actor.id };
-        if (change.resource === "students") row.billing_mode ??= "package";
+        if (change.resource === "students") { row.billing_mode ??= "package"; row.view_options ??= null; }
+        if (change.resource === "teachers") row.campuses ??= "[]";
         if (change.resource === "lessons") {
           row.teacher_paid ??= 0;
           row.override_basis ??= "legacy";
@@ -4011,13 +4058,13 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
     async users(offset = 0) {
       scoped();
       return all(
-        "SELECT id,name,roles,phone_last4,teacher_id,student_id,active,must_change,version FROM users WHERE tenant_id=? AND deleted_at IS NULL ORDER BY created_at,id LIMIT 200 OFFSET ?",
+        "SELECT id,name,roles,scope_campus,phone_last4,teacher_id,student_id,active,must_change,version FROM users WHERE tenant_id=? AND deleted_at IS NULL ORDER BY created_at,id LIMIT 200 OFFSET ?",
         tenantId,
         offset,
       );
     },
     async createUser(data,actor) {
- scoped();const at=now();await db.batch([sql('INSERT INTO users(tenant_id,id,name,phone_hmac,phone_enc,phone_last4,roles,teacher_id,student_id,salt,digest,created_at,created_by,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',tenantId,data.id,data.name,data.phone_hmac,data.phone_enc,data.phone_last4,data.roles,data.teacher_id||null,data.student_id||null,data.salt,data.digest,at,actor.id,at,actor.id),auditStmt(actor,'accounts','create',data.id,'创建账号（手机号已脱敏）')]);
+ scoped();const at=now();await db.batch([sql('INSERT INTO users(tenant_id,id,name,phone_hmac,phone_enc,phone_last4,roles,scope_campus,teacher_id,student_id,salt,digest,created_at,created_by,updated_at,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',tenantId,data.id,data.name,data.phone_hmac,data.phone_enc,data.phone_last4,data.roles,data.scope_campus ?? "",data.teacher_id||null,data.student_id||null,data.salt,data.digest,at,actor.id,at,actor.id),auditStmt(actor,'accounts','create',data.id,'创建账号（手机号已脱敏）')]);
 },
     async updateUser(id, v, data, actor) {
       scoped();
@@ -4028,9 +4075,10 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
       );
       const result = await db.batch([
         sql(
-          "UPDATE users SET name=?,roles=?,active=?,disabled_reason=CASE WHEN ?=0 THEN 'manual' ELSE NULL END,phone_hmac=COALESCE(?,phone_hmac),phone_enc=COALESCE(?,phone_enc),phone_last4=COALESCE(?,phone_last4),version=version+1,updated_at=?,updated_by=? WHERE tenant_id=? AND id=? AND version=? AND deleted_at IS NULL",
+          "UPDATE users SET name=?,roles=?,scope_campus=?,active=?,disabled_reason=CASE WHEN ?=0 THEN 'manual' ELSE NULL END,phone_hmac=COALESCE(?,phone_hmac),phone_enc=COALESCE(?,phone_enc),phone_last4=COALESCE(?,phone_last4),version=version+1,updated_at=?,updated_by=? WHERE tenant_id=? AND id=? AND version=? AND deleted_at IS NULL",
           data.name,
           data.roles,
+          data.scope_campus ?? "",
           data.active,
           data.active,
           data.phone_hmac ?? null,

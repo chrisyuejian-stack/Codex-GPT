@@ -104,7 +104,7 @@ test("全量备份：密码派生AES-GCM、随机盐/IV、完整表/哈希/设�
       Object.keys(fullBackupTables).sort(),
     );
     assert.ok(!("sessions" in payload.tables));
-    assert.equal(payload.migration_version, 35);
+    assert.equal(payload.migration_version, 36);
     assert.equal(file.version, 1);
     for (const [name, rows] of Object.entries(payload.tables))
       assert.equal(payload.counts[name], rows.length);
@@ -667,7 +667,7 @@ test("恢复预览逐表对比当前行数和差值，文件内行数不匹配�
     const file = await exportFile(s);
     ok(await request(s, "data/students", "POST", { name: "预览前新增" }));
     const result = ok(await preview(s, file), 201);
-    assert.equal(result.migration_version, 35);
+    assert.equal(result.migration_version, 36);
     assert.equal(result.current_counts.students, 3);
     assert.deepEqual(result.comparison.students, {
       backup: 2,
@@ -682,7 +682,7 @@ test("恢复预览逐表对比当前行数和差值，文件内行数不匹配�
     payload.migration_version = 33;
     const denied = await preview(s, await passwordSeal(payload, PASSWORD));
     ok(denied, 422);
-    assert.match(denied.body.message, /0035/);
+    assert.match(denied.body.message, /0036/);
   }));
 
 test("不补课决定进入全量备份并整体恢复，恢复不会残留更新后的决定", () =>
@@ -714,7 +714,7 @@ test("不补课决定进入全量备份并整体恢复，恢复不会残留更�
     assert.equal((await s.r.makeupDecision(item.id)).skipped, 1);
   }));
 
-test("0035兼容结构中的旧class备份可恢复为group，单课时时长、总时长与课时数保持原值", () =>
+test("0036兼容结构中的旧class备份可恢复为group，单课时时长、总时长与课时数保持原值", () =>
   school(async (s) => {
     const made = ok(await request(s, "data/lessons", "POST", { start_at: "2026-11-18T09:00", teacher_id: s.teacher, course_type_id: s.type, location_id: s.room, unit_minutes: 45, units: 0.5, student_ids: [s.students[0]] }));
     const payload = await passwordOpen(await exportFile(s), PASSWORD);
@@ -726,3 +726,26 @@ test("0035兼容结构中的旧class备份可恢复为group，单课时时长、
     assert.deepEqual({...row}, {format: "group", unit_minutes: 45, duration: 23, units: 0.5});
     assert.equal(s.f.db.raw.prepare("SELECT format FROM course_types WHERE id=?").get(s.type).format, "group");
   }));
+
+test('0036 显示覆盖、外部顾问校区、老师标签加密全量导出恢复往返与坏范围拒绝',()=>school(async s=>{
+  const student=s.students[0],options={schedule:false,comments:null,balance:true,payments:false};
+  ok(await request(s,'c3/students/'+student+'/student-view','PUT',{version:1,view_options:options}));
+  ok(await request(s,'data/teachers/'+s.teacher,'PATCH',{version:1,campuses:['杭州','线上']}));
+  const ext=ok(await request(s,'accounts','POST',{name:'杭州顾问',phone:'13812349999',roles:['external_consultant'],scope_campus:'杭州'}),201);
+  const file=await exportFile(s),payload=await passwordOpen(file,PASSWORD);
+  assert.equal(payload.migration_version,36);
+  assert.deepEqual(JSON.parse(payload.tables.students.find(r=>r.id===student).view_options),options);
+  assert.deepEqual(JSON.parse(payload.tables.teachers.find(r=>r.id===s.teacher).campuses),['杭州','线上']);
+  assert.equal(payload.tables.users.find(r=>r.id===ext.id).scope_campus,'杭州');
+  for(const mutate of [p=>p.tables.users.find(r=>r.id===ext.id).scope_campus='',p=>p.tables.users.find(r=>r.id===ext.id).roles='["external_consultant","consultant"]',p=>p.tables.users.find(r=>r.id===s.user.id).scope_campus='北京',p=>p.tables.teachers[0].campuses='[3]',p=>p.tables.students[0].view_options='{"payments":42}']) {
+    const bad=structuredClone(payload);mutate(bad);ok(await preview(s,await passwordSeal(bad,PASSWORD)),422);
+  }
+  ok(await request(s,'c3/students/'+student+'/student-view','PUT',{version:2,view_options:{schedule:true}}));
+  ok(await request(s,'data/teachers/'+s.teacher,'PATCH',{version:2,campuses:['北京']}));
+  const p=ok(await preview(s,file),201);ok(await confirm(s,p.id));
+  const db=s.f.db.raw;
+  assert.deepEqual(JSON.parse(db.prepare('SELECT view_options FROM students WHERE id=?').get(student).view_options),options);
+  assert.deepEqual(JSON.parse(db.prepare('SELECT campuses FROM teachers WHERE id=?').get(s.teacher).campuses),['杭州','线上']);
+  assert.equal(db.prepare('SELECT scope_campus FROM users WHERE id=?').get(ext.id).scope_campus,'杭州');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions').get().n,0);
+}));

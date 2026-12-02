@@ -1,3 +1,4 @@
+import { campusTags } from "./campus-scope.js";
 import { studentNickname } from "./student-nickname.js";
 import { matchesDebtScope } from "./debt.js";
 import { withStudentSearchKeys } from "./student-search.js";
@@ -147,6 +148,7 @@ async function normalize(env, tenantId, r, resource, d, old) {
   if (["students", "teachers"].includes(resource)) {
     row.name = string(d.name ?? old?.name, "姓名", 50);
     if (resource === "students") {
+      row.view_options = old?.view_options ?? null;
       row.billing_mode = d.billing_mode ?? old?.billing_mode ?? "package";
       if (!["package", "overall"].includes(row.billing_mode))
         fail(400, "收费模式不正确");
@@ -202,6 +204,7 @@ async function normalize(env, tenantId, r, resource, d, old) {
           ? await encrypt(env, phone(d.parent_phone), tenantId + ":phone")
           : null;
     } else {
+      row.campuses = JSON.stringify(campusTags(d.campuses ?? JSON.parse(old?.campuses || "[]")));
       row.show_in_timetable = integer(
         d.show_in_timetable === undefined
           ? (old?.show_in_timetable ?? 1)
@@ -521,6 +524,7 @@ function dto(user, resource, row) {
     );
   }
   const result = { ...row };
+  if (resource === "teachers") result.campuses = JSON.parse(row.campuses || "[]");
   delete result.tenant_id;
   delete result.teacher_paid;
   delete result.override_rate;
