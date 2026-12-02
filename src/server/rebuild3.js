@@ -172,7 +172,7 @@ export async function rebuild3Api(req, env, t, user, policy, path, url, body) {
       to = new Date(Date.parse(from + "T12:00:00Z") + 7 * 86400000)
         .toISOString()
         .slice(0, 10);
-    return { items: await r.c3Teachers(from, to) };
+    return { items: (await r.c3Teachers(from, to)).map(t=>({...t,campuses:JSON.parse(t.campuses || "[]")})) };
   }
   if (path === "/api/c3/report/earned") {
     requireCan(user, policy, "reports", "read");

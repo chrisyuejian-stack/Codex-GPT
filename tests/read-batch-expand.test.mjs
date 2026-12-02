@@ -101,3 +101,10 @@ test("read-batch 白名单：精确校验前端名单及本轮后端先行的确
   assert.deepEqual([...expected].sort(), [...be.exact].sort());
   assert.equal(fe.BATCH_PATTERN.source, be.patterns.source);
 });
+
+// 后端先行动态路径：精确记录唯一新增路径，原动态正则与前端继续完全一致。
+test("0036 read-batch 学生视角动态路径精确校验",()=>{
+  validateReadPaths(["c3/students/stu_0123456789abcdef01234567/student-view"]);
+  for(const path of ["c3/students/x/student-view/extra","c3/students/x/student-view#fragment","c3/students/x/student-view ","c3/students//student-view"])
+    assert.throws(()=>validateReadPaths([path]));
+});

@@ -1340,3 +1340,8 @@ backupTables.makeup_decisions={tenant:true,pk:['tenant_id','id'],columns:['tenan
 
 // 0033：线索回访记录（只追加，无 version/deleted_at）。
 backupTables.lead_followups={tenant:true,pk:['tenant_id','id'],columns:['tenant_id','id','lead_id','actor_id','at','channel','content','next_followup','created_at']};
+
+// 0036：显示覆盖与校区账号/老师标签必须完整往返。
+backupTables.students.columns.push('view_options');
+backupTables.users.columns.push('scope_campus');
+backupTables.teachers.columns.push('campuses');

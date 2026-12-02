@@ -1,3 +1,4 @@
+import { effectiveStudentView } from "./student-view-options.js";
 export const modules = [
   "home",
   "schedule",
@@ -94,6 +95,16 @@ export function can(user, policy, module, action, record) {
   if (!user || !modules.includes(module) || !policy.modules[module])
     return false;
   const roles = user.roles;
+  if (roles.includes("student")) {
+    const view = user.student_view ?? effectiveStudentView(policy, user.view_options);
+    const gate = {schedule:"schedule",lessons:"schedule",attendance:"schedule",comments:"comments",feedback:"comments",packages:"balance",tuition:"payments"}[module];
+    if (gate && !view[gate]) return false;
+  }
+  if (roles.includes("external_consultant")) {
+    if (roles.length !== 1 || !user.scope_campus?.trim()) return false;
+    const grants = {students:["read"],schedule:["read"],lessons:["read","create","update","delete"],attendance:["read","update","delete"],settings:["read"],classes:["read"],profile:["read","update"]};
+    return !!grants[module]?.includes(action);
+  }
   const identity = identityPermission(user, policy, module, action, record);
   if (identity !== undefined) return identity;
 
@@ -121,12 +132,6 @@ export function can(user, policy, module, action, record) {
   )
     return false;
 
-  if (
-    roles.includes("student") &&
-    ((module === "packages" && !policy.settings.student_view_balance) ||
-      (module === "tuition" && !policy.settings.student_view_payments))
-  )
-    return false;
   if (
     roles.includes("teacher") &&
     module === "attendance" &&
@@ -206,6 +211,7 @@ export const publicUser = (u) => ({
   phone: "***" + u.phone_last4,
   teacher_id: u.teacher_id,
   student_id: u.student_id,
+  scope_campus: u.scope_campus ?? "",
   must_change: !!u.must_change,
   active: !!u.active,
   version: u.version,

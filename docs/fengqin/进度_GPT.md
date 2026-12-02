@@ -162,3 +162,18 @@ await expect(page.locator('.ui-sheet')).toHaveCount(0);
 - 最终验证（Node v24.22.1）：npm run build通过；npm test **384/384**、TEST_BUNDLE=1 npm test **384/384**，均0失败/0跳过；npm run test:migrations:preflight **35项通过**（84表/4视图/63索引/70触发器，foreign_key_check=0，integrity=ok）；现有双端smoke **26通过/0失败/2项main原有手机skip**。初次冒烟启动缺少本工作树Playwright依赖，安装既定依赖后原样重跑通过；没有调整测试超时、重试或skip。
 - 未删除测试文件或既有业务断言；仅扩充read-batch的路径案例和精确预期集合，4项新增综合测试都通过严格D1模拟器。本轮结果为本地验证，不代表生产验收或前端PR #41已完成实际接口联调。
 - 已提交[PR #42：确认收入明细接口与双工作表报表导出](https://github.com/chrisyuejian-stack/Codex-GPT/pull/42)，并在前端PR #41补上后端链接及验证结果，交Antigravity复核接口、处理前端名单/null/分级核对联动并安排实际联调；本轮未合并或部署。
+
+## 2026-12-02：#18 学生视角与 #19 校区外部顾问（0036）
+
+- 从最新 `origin/main=f9f7c2f` 创建 `codex/student-view-and-external-consultant`。主干暂未包含用户指定的 12-01 契约；已读取 Antigravity 的 `antigravity/spec-0036-student-view-ext@5a559d2c9da16028f8a55d35962e0cd586050b18` 中完整契约与 0036 占号，按其实现。不合入该分支的其他文件，不修改任务板、项目状态或前端目录。Claude 下线期间由 Antigravity 统筹、前端/E2E/演练与部署，GPT 负责本 PR 后端。
+- 新增 0036，仅给 students/view_options、users/scope_campus、teachers/campuses 增列；0001–0035 未改。完整备份升级 36，导出/恢复含全部新增列，恢复校验角色独占、员工档案关联、校区、显示设置和老师标签；版本 35 及以前文件明确拒绝，不能宣称兼容恢复。新增完整 0035 旧库升级保值检查及加密文件实际恢复往返检查。
+- 学员 `/api/me.student_view` 依契约四个公式计算；`can()` 和真实接口同步拦截，批量读取同样不能绕过；课后点评媒体也跟随 comments 开关。GET/PUT `c3/students/:id/student-view` 仅主管/教务/内部顾问；PUT 可选版本，写入带学生版本与机构数据版本保护，审计不记录联系方式。预览复用目标学员的实际只读接口，并叠加调用者模块读取权限；默认展示北京当天起 30 天排课，列表沿用首屏分页，不混入其他学员。
+- 外部顾问只能单角色，创建/编辑必填 1–50 字 scope_campus，不可关联教师/学员档案；其他角色禁止非空范围。账号编辑兼容现有 PATCH 并支持契约 PUT；修改角色/校区沿用原账号修改逻辑撤销旧会话。老师 campuses 规范化去重，GET data/teachers 与 c3/teachers 均返回数组；新增 PUT teacher 编辑兼容原 PATCH。
+- 外部顾问在认证后进入端点白名单，默认拒绝；可见学生由本校区未删除教室课及未删除参与者 SQL 计算，不展开大量 IN 参数。明文电话仅在范围已收窄后解密，不向数据库写明文；数字手机号搜索限定可见学员，超过 5000 明确要求缩小状态范围。学生、老师、教室、课表和点名均显式 DTO 白名单，`/me.policy.settings` 只保留缺勤规则，不暴露财务配置。未授权的财务、报表、导出、线索、固定模板/报名/生成均拒绝；review 中可选包只有契约五字段。
+- 所有单节写入复用原排课/销课、0035 时长和全机构冲突检查；原课程只读时 403，最终参与者（含 class_id 隐式名册）、老师/助教、教室及关联变更在 commitBusiness 再核查，并以同一事务的机构数据版本与账号角色/校区守卫防止范围变化后写入。外部账号不能 force 覆盖冲突或改课酬；undo 及通过其他写接口减少已销课时/删除已销记录均 403，需总部处理。
+- Antigravity 前端联动：在 app.js 的 `BATCH_PATTERN` 加入精确动态 GET `c3/students/[a-zA-Z0-9_-]+/student-view`；后端已独立增加该白名单（原正则继续与现有前端一致，新增路径另有精确测试），未改前端。按 `/me.student_view` 控制学生端入口，账号表单传 scope_campus，老师表单传 campuses 数组；排课按钮用 campus_editable。外部 review 的可选包在 `participants[].packages`；直接点名用 credits/lessons/:id/attendance，`can_take_attendance` 表示可直接点名，`can_review=false`，不开放老师提议确认路由。
+- 测试调整：未删除测试文件或断言；full-backup/lead-followups 的当前版本预期从 35 升 36，0029 历史测试增加当前服务所需的 0036 夹具列；credits 锁月测试固定到其 2026-11 样本月份，修复跨到 12 月后误测未锁月份的问题，仍保留原有 409 与一致性断言。新增权限、隔离、明文手机号、混合/线上课只读、最小课时包 DTO、跨校区冲突、锁月、126 人 D1 参数预算、预览一致及迁移/备份恢复测试。
+- 当前定向回归与迁移预检通过；最终全量源码、打包、冒烟结果完成后继续追加。本轮没有生产写入、演练部署或线上验收，交 Antigravity 安排。
+- 最终门禁（Node v24.22.1，冻结后的同一份代码）：`npm run build` 通过；`npm test` **402/402**，`TEST_BUNDLE=1 npm test` **402/402**，两套均 0 失败/0 跳过；`npm run test:migrations:preflight` **36 项通过**，84 表/4 视图/63 索引/70 触发器，`foreign_key_check=0`、`integrity=ok`。现有桌面/手机 smoke **30 通过、0 失败、2 项主干原有手机 skip**，未改 E2E 测试、重试或超时。旧版本备份与原角色回归均保留，没有删除任何测试文件或既有业务断言。
+- 已验证外部顾问通过取消/删除/出勤改回 planned 等撤回旁路均 403；账号校区在进行中请求期间变化时，事务完整回滚，课程及机构版本不变。请 Antigravity 在演练环境先给老师配置精确校区或「线上」标签，再由总部排入本校区首节以建立学员可见锚点；迁移后默认空标签与无锚点学员不自动向外部账号开放。以上为本地测试结果，不代表新角色前端/E2E 或线上已验收。
+- 已提交并推送 PR [#46](https://github.com/chrisyuejian-stack/Codex-GPT/pull/46)。创建后检查发现主干已合入契约 PR #45（`5f48a25`）；本机 remote.origin.fetch 仅跟踪 HEAD，普通 `git fetch origin main` 只更新 FETCH_HEAD。已显式更新 origin/main 并同步该仅文档的主干提交，接口文档冲突按「Antigravity 完整契约 + GPT 后端补充」全部保留；没有改写任务板/项目状态。同步前后 src/server、tests、migrations 内容完全一致，上述门禁仍对应同一份功能代码。请 Antigravity 继续前端接入与新角色 E2E/0036 临时库演练。

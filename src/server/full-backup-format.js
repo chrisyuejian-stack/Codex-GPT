@@ -1,6 +1,8 @@
+import { viewOptions } from "./student-view-options.js";
+import { campusTags } from "./campus-scope.js";
 import { backupTables } from "./backup-model.js";
 import { b64, unb64, bytes, textBytes, sha, fail, now, normalizeFormat } from "./core.js";
-export const FULL_BACKUP_VERSION = 35;
+export const FULL_BACKUP_VERSION = 36;
 export const MAX_FULL_BACKUP_BYTES = 16 * 1024 * 1024;
 export const fullBackupTables = Object.fromEntries(
   Object.entries(backupTables).filter(
@@ -129,7 +131,7 @@ export async function validateFullPayload(payload, env, tenantId) {
   )
     fail(
       422,
-      "备份数据库版本不兼容，当前仅支持0035结构",
+      "备份数据库版本不兼容，当前仅支持0036结构",
       "backup_version_mismatch",
     );
   if (payload.tenant_id !== tenantId)
@@ -205,6 +207,12 @@ export async function validateFullPayload(payload, env, tenantId) {
   )
     fail(422, "固定机构记录不匹配", "invalid_backup");
 
+  for (const student of payload.tables.students) {
+    try { viewOptions(student.view_options); } catch { fail(422,"备份学员显示设置无效","invalid_backup"); }
+  }
+  for (const teacher of payload.tables.teachers) {
+    try { const tags=JSON.parse(teacher.campuses); if(JSON.stringify(campusTags(tags))!==JSON.stringify(tags)) throw Error(); } catch { fail(422,"备份老师校区标签无效","invalid_backup"); }
+  }
   for (const u of payload.tables.users) {
     let roles;
     try {
@@ -223,6 +231,7 @@ export async function validateFullPayload(payload, env, tenantId) {
             "academic",
             "finance",
             "consultant",
+            "external_consultant",
             "teacher",
             "student",
           ].includes(x),
@@ -243,6 +252,10 @@ export async function validateFullPayload(payload, env, tenantId) {
     fail(422, "备份必须保留至少一位有效主管", "invalid_backup");
   for (const user of payload.tables.users) {
     const roles = JSON.parse(user.roles);
+    const external = roles.includes("external_consultant");
+    if (typeof user.scope_campus !== "string" ||
+        (external ? roles.length !== 1 || !user.scope_campus.trim() || user.scope_campus.length > 50 || user.scope_campus !== user.scope_campus.trim() : user.scope_campus !== ""))
+      fail(422, "备份账号校区范围无效", "invalid_backup");
     if (
       !roles.includes("student") &&
       !roles.includes("teacher") &&
