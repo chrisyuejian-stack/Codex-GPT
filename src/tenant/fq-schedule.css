@@ -368,3 +368,9 @@ html .fq-sc-hint { margin: 0; font-size: 12px; color: var(--fq-faint); }
   html .fq-sc-fixed .fq-sc-phone-only { display: flex !important; }
   html .fq-sc-fs { grid-template-columns: 1fr; }
 }
+html .b-lesson.is-campus-readonly { opacity: 0.78; cursor: pointer; }
+html .fq-sc-ro-badge {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; background: #ede6dc; color: #5e5670; margin-left: auto;
+}
+

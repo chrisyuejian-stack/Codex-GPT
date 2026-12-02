@@ -107,3 +107,26 @@
   - 未登录访问 `/api/tools/leads`、`/api/c2/students`、`/api/teacher/today`、`/api/settings/institution`、`/api/c3/report/earned?month=2026-11` 均返回 `401`。
   - 已下线 `/api/public/theme.css`、`/api/workbench`、`/api/renewals` 返回 `404`。
   - Google Chrome 158 桌面（`1440×900`）与手机（`390×844`）`/login` 页面均 HTTP `200`、零 `pageerror`、零 `>=400` 请求、无横向溢出。
+
+## 2026-12-02：#18「顾问端学生视角」与 #19「外部顾问（杭州校区限定）」前端与 E2E 实现（分支 `antigravity/student-view-and-ext-consultant-ui`）
+
+- **基线代码**：`main@5f48a25`（已合入 PR #45 接口契约与迁移占号 `0036`）。
+- **#18 实现内容**：
+  - `src/tenant/fq-student.js`、`fq-student.css`：学员端严格读取 `me.student_view` 控制课表 / 点评 / 剩余课时 / 缴费 4 模块显示，无课表权限时隐藏首页 `Next lesson` 卡片；新增 `ChannelFqStudent.renderPreview` 与 `ChannelFqStudent.openDrawer`，支持在抽屉内以桌面/手机双设备无副作用实时预览；
+  - `src/tenant/fq-students.js`、`fq-students.css`：在学员详情操作栏（含手机端「更多」菜单）新增「学生视角」入口（向 `supervisor / academic / consultant` 开放，对 `external_consultant` 隐藏），提供「跟随默认 / 显示 / 隐藏」三态开关并读写 `GET/PUT /api/c3/students/:id/student-view`。
+- **#19 实现内容**：
+  - `src/tenant/fq-teachers.js`：教师新建与编辑表单新增「授课校区 / 线上」多选标签（读取 `data/locations` 去重 `campus` + `线上`），提交 `campuses` 并在列表搜索与详情头卡展示校区徽章；
+  - `src/tenant/app.js`、`v2a.js`、`fq-settings.js`：注册 `external_consultant`（「外部顾问」）互斥角色与必填 `scope_campus` 选择器（新建/编辑账号均提交 `scope_campus`），在账号列表显示所属限定校区徽章；外部顾问登录后自动裁剪导航至「课表（周课表 + 按学员）」与「学员」（跳过 `yxNavRework`、默认进入 `#schedule-week`，全局搜索与右上「新建」仅留允许项）；
+  - `src/tenant/calendar.js`、`fq-schedule.js`、`fq-schedule.css`、`v2.js`：对 `campus_editable === false` 他校区只读课程标出「他校区·只读」徽章与横幅，禁用拖动调课、改时间、取消、删除与点名；外部顾问点开己方校区待销课课程允许通过 `c2/lessons/:id/preview` 查看剩余课时并点名销课，已销课课程隐藏「撤销销课」并提示联系总部内部顾问或教务；
+  - `src/tenant/fq-students.js`：外部顾问查看可见学员直接展示明文手机号（含手机端），隐藏「收费方式」、课时包、缴费与跟进等相关入口及「暂无课时包」文案。
+- **验证情况**（严格不改后端源码目录，尚未与 GPT 后端 `codex/student-view-and-external-consultant` 合流前以路由 Mock 完成交互验证）：
+  - `npm run build` ✅；
+  - 前端专项单测（`ui-v2.test.mjs`、`settings-institution.test.mjs`、`yx-frontend-stage2.test.mjs`、`read-batch-expand.test.mjs`）：源码与 `TEST_BUNDLE=1` 打包态均 **41/41** 全绿 ✅（涵盖 CSP 无内联样式/HTML 注入/原生弹窗与 CSS 花括号配平）；
+  - 全量 `npm test` 之前跑出 **388/391 通过**（其中 `ui-v2.test.mjs` 的 2 处失败已修复并在上述 41/41 中通过；另一处为既有后端时间测试 `tests/credits.test.mjs:327` 硬编码锁定 `"2026-11"`，进入 `2026-12` 后触发 `credits/adjust` 返回 `200 !== 409`）；
+  - 新增 `tests/e2e/student-view-and-ext-consultant.spec.mjs`（桌面 `1280×800` + 手机 `390×844`）：**4/4 通过（35.8s）** ✅；
+  - 全量 `npm run test:e2e:smoke`（36 项：34 启用 + 2 项原有手机 skip）：整轮 31 通过 / 2 跳过 / 3 项桌面端偶发浏览器 `Page crashed`（`finance-leads:5`、`redesign-pages:158`、`student-view-and-ext-consultant:63`）；对这 3 项桌面端文件逐一单独复跑补测后均 **通过** ✅。
+- **交接 GPT / 下一步联动事项**：
+  1. 确认后端 `PATCH /api/accounts/:id` 同步接收 `scope_campus`（与 `POST /api/accounts` 一致）；
+  2. `tests/credits.test.mjs:327`（硬编码 `"2026-11"`）进入 12 月后失败，建议 GPT 在后端 PR 中评估改为当前自然月或补核查其它硬编码月份测试；
+  3. 待 GPT 合入 `0036` 与后端接口 PR 后，Antigravity 将基于新 `main` 移除 E2E Mock、验证真实联调并执行 `0036` 临时库演练。
+

@@ -399,7 +399,7 @@
       off = rows.filter((r) => ["teacher_leave", "cancelled"].includes(r.status)).length,
       late = rows.filter((r) => stateOf(r, now) === "late").length,
       leave = rows.filter((r) => r.status === "student_leave").length;
-    const checkin = enabled("attendance", "update") && !financeOnlyUser();
+    const checkin = enabled("attendance", "update") && !financeOnlyUser() && !extConsultantUser();
     P.stats.replaceChildren(
       statCard("本周课次", live.length, "已上 " + done + " · 待上 " + next + " · 停课 " + off, { icon: "calendar", tone: "violet" }),
       statCard("待点名", late, late ? "本周过点未点名" + (checkin ? " · 去点名 →" : "") : "本周下课的课都点过名了", {
@@ -422,6 +422,7 @@
     const roles = me.user?.roles || [];
     return roles.includes("finance") && !roles.some((r) => ["supervisor", "academic"].includes(r));
   };
+  const extConsultantUser = () => !!me.user?.roles?.includes("external_consultant");
   // 定位到这节：回到周视图，滚到卡片并高亮。
   async function locate(P, row) {
     if (S.mode !== "week") await setMode(P, "week");
@@ -466,7 +467,8 @@
     text.append(n("b", conf.length + " 处冲突 · " + conflictHead(x)), n("span", conflictText(x) + (conf.length > 1 ? " 另有 " + (conf.length - 1) + " 处。" : "")));
     box.append(ic, text);
     if (!phone) box.append(act("定位到这节", () => locate(P, x.a), "sm"));
-    if (enabled("lessons", "update") && !x.a.source_course_id) box.append(act("去调整", () => adjust(P, x.b && x.b.status === "planned" ? x.b : x.a), "sm red"));
+    const editRow = x.b && x.b.status === "planned" ? x.b : x.a;
+    if (enabled("lessons", "update") && !editRow.source_course_id && editRow.campus_editable !== false) box.append(act("去调整", () => adjust(P, editRow), "sm red"));
     else box.append(act("查看", () => lessonDetail(P.c, x.a), "sm red"));
     return box;
   }
@@ -588,12 +590,13 @@
     whoB.addEventListener("click", () => lessonDetail(P.c, r));
     let tail = [];
     if (st === "late")
-      tail = [pill("下课 " + ago(endMs(r)) + "未点名", "err"), enabled("attendance", "update") ? btn("点名", () => lessonDetail(P.c, r), "red") : null];
-    else if (st === "now") tail = [n("span", "进行中 · 还剩 " + Math.max(1, Math.ceil((endMs(r) - now) / 60000)) + " 分钟", { class: "fq-lc-live" })];
-    else if (st === "done") tail = [pill(label(r) || "已处理", r.status === "completed" ? "ok" : "muted")];
+      tail = [pill("下课 " + ago(endMs(r)) + "未点名", "err"), enabled("attendance", "update") && r.campus_editable !== false ? btn("点名", () => lessonDetail(P.c, r), "red") : r.campus_editable === false ? pill("他校区·只读", "muted") : null];
+    else if (st === "now") tail = [n("span", "进行中 · 还剩 " + Math.max(1, Math.ceil((endMs(r) - now) / 60000)) + " 分钟", { class: "fq-lc-live" }), r.campus_editable === false ? pill("他校区·只读", "muted") : null];
+    else if (st === "done") tail = [pill(label(r) || "已处理", r.status === "completed" ? "ok" : "muted"), r.campus_editable === false ? pill("他校区·只读", "muted") : null];
     else {
       tail = [pill(F.time(r.start_at) + " 开始", "muted")];
-      if (P.snap.canMove && !r.source_course_id) {
+      if (r.campus_editable === false) tail.push(pill("他校区·只读", "muted"));
+      else if (P.snap.canMove && !r.source_course_id) {
         const mv = btn("改时间", async () => (await ctl(P)).move(r));
         mv.classList.add("fq-sc-mini");
         tail.push(mv);

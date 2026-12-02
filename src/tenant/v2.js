@@ -659,9 +659,12 @@
     const sub = reviewSnap?.submission,
       pendingAtt =
         (sub ? sub.status === "pending" && sub.kind !== "comments" : data.review_status === "pending" && data.review_kind !== "comments");
+    const ext = !!me?.user?.roles?.includes("external_consultant");
+    const campusEditable = data.campus_editable !== false;
     const planned = data.status === "planned",
       late = planned && Date.parse(data.start_at) < Date.now(),
       canMark = planned && enabled("attendance", "update") && !pendingAtt;
+    const canEditMark = canMark && campusEditable;
     const draft = new Map(
       participants.map((p) => [p.id, planned ? "attended" : p.attendance]),
     );
@@ -688,6 +691,11 @@
     });
     view.element.classList.add("v-lesson", colorClass(data));
     const top = n("div", null, { class: "v-lesson-top" });
+    if (!campusEditable) {
+      const ro = n("p", null, { class: "v-banner v-banner-warn" });
+      ro.append(chip("他校区 · 只读", "muted"), n("span", "该课程不在您负责的校区范围内，仅可查看时间以免撞课；改期、点名或取消请联系总部教务。"));
+      top.append(ro);
+    }
     if (late) top.append(chip("已过开始时间，还没销课", "bad"));
     else if (!planned)
       top.append(
@@ -724,7 +732,7 @@
     head.append(
       n("h3", "学员出勤（" + participants.length + " 人）", { tabindex: "-1", autofocus: "" }),
     );
-    if (canMark && participants.length > 1)
+    if (canEditMark && participants.length > 1)
       head.append(
         button("全部设为到课", () => {
           for (const p of participants) draft.set(p.id, "attended");
@@ -759,7 +767,7 @@
           ),
         );
         const seg = n("div", null, { class: "v-seg", role: "cell" });
-        if (canMark)
+        if (canEditMark)
           for (const [value, label] of [
             ["attended", "到课"],
             ["student_leave", "请假"],
@@ -796,7 +804,7 @@
         if (planned && short && !blockedP)
           who.append(n("small", "将欠 " + Math.round((pv.required_units - pv.available_units) * 100) / 100 + " 课时，补缴后自动补扣", { class: "v-debt-note" }));
         if (planned && blockedP) who.append(n("small", "超过欠课上限，本次不销课，其他人照常", { class: "v-debt-note is-bad" }));
-        if (draft.get(p.id) === "student_leave" && planned && enabled("attendance", "create")) {
+        if (draft.get(p.id) === "student_leave" && planned && !ext && campusEditable && enabled("attendance", "create")) {
           const mk = button("安排补课", () => makeupForm(c, data, p), "link");
           mk.classList.add("v-roster-extra");
           line.append(mk);
@@ -841,6 +849,18 @@
     const summary = n("section", null, { class: "v-lesson-summary" });
     view.body.append(summary);
     function renderSummary() {
+      if (!campusEditable) {
+        const roUl = n("ul");
+        roUl.append(n("li", "跨校区课程仅显示时间段以便安排避免撞课；调整与销课由总部教务或对应校区负责。"));
+        summary.replaceChildren(n("h3", "只读说明"), roUl);
+        return;
+      }
+      if (!planned && ext) {
+        const extUl = n("ul");
+        extUl.append(n("li", "本节已点名销课，外部顾问不可撤销；如需撤回或调整课时，请联系总部内部顾问或教务处理。"));
+        summary.replaceChildren(n("h3", "已销课说明"), extUl);
+        return;
+      }
       summary.replaceChildren(n("h3", planned ? "确认后将会" : "撤销后将会"));
       const ul = n("ul");
       if (planned && preview) {
@@ -871,22 +891,27 @@
         ul.append(
           n("li", participants.map((p) => p.student_name + " 课时 +" + (p.deducted || 0)).join("；")),
         );
-        if (preview?.undo)
+        if (preview?.undo && !ext)
           ul.append(n("li", "教师课酬变化 " + F.money(preview.undo.teacher_pay_amount)));
         ul.append(n("li", "保留回补流水与操作记录"));
       }
       summary.append(ul);
     }
     async function refreshPreview() {
-      if (!enabled("packages")) {
+      if ((!enabled("packages") && !(ext && canEditMark)) || !campusEditable) {
         renderRoster();
+        renderSummary();
         return;
       }
       const request = ++seq;
       const response = await api("c2/lessons/" + data.id + "/preview", "POST", {
         participants: participants.map((p) => ({ id: p.id, attendance: draft.get(p.id) })),
-      });
-      if (request !== seq) return;
+      }).catch(() => null);
+      if (!response || request !== seq) {
+        renderRoster();
+        renderSummary();
+        return;
+      }
       preview = response;
       const blocked = response.blocked || [];
       const shortage = response.items.filter((x) => blocked.some((b) => b.participant_id === x.id));
@@ -900,7 +925,7 @@
               " 欠课时会超过上限，这次只给其他人销课；可以先加课时包，或改为“请假”。",
           ),
         );
-        if (enabled("packages", "create"))
+        if (!ext && enabled("packages", "create"))
           shortageBox.append(
             button("加课时包", () =>
               creditForm(c, "packages", {
@@ -961,6 +986,7 @@
           if (!done.committed) return;
           await publishComments();
         } else {
+          if (ext) return notice("撤回销课请联系总部内部顾问或教务处理");
           const text =
             participants.map((p) => p.student_name + "课时 +" + p.deducted).join("；") +
             (preview?.undo
@@ -981,41 +1007,44 @@
     });
     main.classList.add("v-lesson-main");
     const more = [];
-    if (planned && enabled("attendance", "update") && !pendingAtt)
-      for (const [value, label] of [
-        ["teacher_leave", "教师请假"],
-        ["cancelled", "机构取消"],
-      ])
-        more.push({
-          label,
-          onSelect: async () => {
-            if (
-              await UI.confirm({
-                title: label + "？",
-                consequence: "按机构缺勤规则回补课时并重算课酬，保留审计。",
-              })
-            ) {
-              await creditWrite("lessons/" + data.id + "/status", {
-                lesson_version: data.version,
-                status: value,
-              });
-              dirty = false;
-              await view.close();
-              await schedulePage(c);
-            }
-          },
-        });
-    if (enabled("attendance", "create"))
+    if (campusEditable) {
+      if (planned && enabled("attendance", "update") && !pendingAtt)
+        for (const [value, label] of [
+          ["teacher_leave", "教师请假"],
+          ["cancelled", "机构取消"],
+        ])
+          more.push({
+            label,
+            onSelect: async () => {
+              if (
+                await UI.confirm({
+                  title: label + "？",
+                  consequence: "按机构缺勤规则回补课时并重算课酬，保留审计。",
+                })
+              ) {
+                await creditWrite("lessons/" + data.id + "/status", {
+                  lesson_version: data.version,
+                  status: value,
+                });
+                dirty = false;
+                await view.close();
+                await schedulePage(c);
+              }
+            },
+          });
+    }
+    if (!ext && campusEditable && enabled("attendance", "create"))
       more.push({ label: "安排补课", onSelect: () => makeupForm(c, data, participants[0]) });
-    more.push({
-      label: "教师提交与点评记录",
-      onSelect: async () => {
-        const body = n("section");
-        view.body.append(body);
-        await reviewScreen(body, data.id, () => reviewScreen(body, data.id));
-      },
-    });
-    if (enabled("lessons", "delete") && enabled("attendance", "delete"))
+    if (!ext || enabled("comments", "read"))
+      more.push({
+        label: "教师提交与点评记录",
+        onSelect: async () => {
+          const body = n("section");
+          view.body.append(body);
+          await reviewScreen(body, data.id, () => reviewScreen(body, data.id));
+        },
+      });
+    if (campusEditable && enabled("lessons", "delete") && enabled("attendance", "delete"))
       more.push({
         label: "删除",
         danger: true,
@@ -1035,7 +1064,7 @@
       });
     const footLeft = n("div", null, { class: "v-foot-left" });
     if (more.length) footLeft.append(UI.actionMenu({ items: more }).element);
-    if (planned && enabled("lessons", "update"))
+    if (planned && campusEditable && enabled("lessons", "update"))
       footLeft.append(
         button("改时间", async () => {
           dirty = false;
@@ -1044,7 +1073,9 @@
         }),
       );
     view.footer.append(footLeft);
-    if (enabled("attendance", "update") && !pendingAtt && (planned || data.status === "completed")) view.footer.append(main);
+    if (campusEditable && (!ext || planned)) {
+      if (enabled("attendance", "update") && !pendingAtt && (planned || data.status === "completed")) view.footer.append(main);
+    }
     renderRoster();
     renderSummary();
     await refreshPreview();

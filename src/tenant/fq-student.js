@@ -10,14 +10,16 @@
     M = () => globalThis.ChannelV2Mobile;
   const SVG = "http://www.w3.org/2000/svg";
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-  const isStudent = () => !!me?.user?.roles?.includes("student");
+  let previewCtx = null;
+  const isStudent = () => !previewCtx && !!me?.user?.roles?.includes("student");
   const settings = () => me.policy?.settings || {};
-  const canSchedule = () => enabled("schedule");
-  const canComments = () => enabled("comments");
-  const canBalance = () => enabled("packages") && settings().student_view_balance !== false;
-  const canPay = () => enabled("tuition") && settings().student_view_payments === true;
+  const studentView = () => previewCtx?.view || me?.student_view || null;
+  const canSchedule = () => (previewCtx ? previewCtx.view?.schedule !== false : enabled("schedule") && (studentView() ? studentView().schedule !== false : true));
+  const canComments = () => (previewCtx ? previewCtx.view?.comments !== false : enabled("comments") && (studentView() ? studentView().comments !== false : true));
+  const canBalance = () => (previewCtx ? previewCtx.view?.balance !== false : enabled("packages") && (studentView() ? studentView().balance !== false : settings().student_view_balance !== false));
+  const canPay = () => (previewCtx ? previewCtx.view?.payments === true : enabled("tuition") && (studentView() ? studentView().payments === true : settings().student_view_payments === true));
   const phone = globalThis.matchMedia?.("(max-width: 760px)");
-  const isPhone = () => !!phone?.matches;
+  const isPhone = () => (previewCtx ? previewCtx.device === "phone" : !!phone?.matches);
 
   // ---------- 小工具 ----------
   const soft = (p) => api(p).catch(() => null);
@@ -40,11 +42,12 @@
     return h < 5 ? ["Good evening", "晚上好"] : h < 12 ? ["Good morning", "上午好"] : h < 18 ? ["Good afternoon", "下午好"] : ["Good evening", "晚上好"];
   };
   // 三个汉字的姓名去掉姓（王一然 → 一然）；其他情况用全名。
+  const displayStudentName = () => String(previewCtx?.student?.name || me?.user?.name || "").trim();
   const callName = () => {
-    const name = String(me.user.name || "").trim();
+    const name = displayStudentName();
     return /^[一-龥]{3}$/.test(name) ? name.slice(1) : name || "同学";
   };
-  const initial = () => Array.from(String(me.user.name || "学").trim())[0] || "学";
+  const initial = () => Array.from(displayStudentName() || "学")[0] || "学";
   const monthBounds = (month) => {
     const from = month + "-01";
     return [from, dateShift(dateShift(from, 32).slice(0, 7) + "-01", -1)];
@@ -182,7 +185,47 @@
       ];
     },
   };
+  function computeHomeData(next, monthRows, ahead, pkgs, comments, recent) {
+    const today = todayBJ(),
+      month = today.slice(0, 7),
+      now = Date.now();
+    const upcoming = (ahead || [])
+      .filter((r) => r.status === "planned" && !r.source_course_id && Date.parse(r.start_at) > now)
+      .sort((a, b) => a.start_at.localeCompare(b.start_at));
+    const own = (monthRows || []).filter((r) => !r.source_course_id && Date.parse(r.start_at) <= now);
+    const map = new Map();
+    for (const r of [...(recent?.items || []), ...(monthRows || []), ...(ahead || [])]) if (r?.id && !map.has(r.id)) map.set(r.id, r);
+    const notes = comments ? (comments.items || []).map((x) => noteOf(x, map)) : [];
+    const packages = pkgs ? (pkgs.items || []).filter((p) => p.status === "active" || Number(p.balance) > 0) : null;
+    const lastHomework = notes.find((x) => x.homework)?.homework || [...own].sort((a, b) => b.start_at.localeCompare(a.start_at)).find((r) => r.homework)?.homework || "";
+    return {
+      next: next || upcoming[0] || null,
+      upcoming: upcoming.slice(0, 4),
+      attended: own.filter((r) => r.own_attendance === "attended").length,
+      leave: own.filter((r) => r.own_attendance === "student_leave").length,
+      packages,
+      balance: packages ? round(packages.reduce((s, p) => s + Number(p.balance || 0), 0)) : null,
+      notes,
+      total: comments ? comments.total ?? notes.length : null,
+      monthNotes: (comments?.items || []).filter((x) => day(x.at).slice(0, 7) === month).length,
+      lastHomework,
+    };
+  }
   async function homeData() {
+    if (previewCtx) {
+      const p = previewCtx.preview || {};
+      const sched = canSchedule() ? p.schedule || [] : [];
+      const [mFrom, mTo] = monthBounds(todayBJ().slice(0, 7));
+      const monthRows = sched.filter((r) => day(r.start_at) >= mFrom && day(r.start_at) <= mTo);
+      return computeHomeData(
+        canSchedule() ? p.next_lesson || null : null,
+        monthRows,
+        sched,
+        canBalance() ? { items: p.packages || [] } : null,
+        canComments() ? { items: p.comments || [], total: (p.comments || []).length } : null,
+        { items: sched },
+      );
+    }
     const today = todayBJ(),
       month = today.slice(0, 7);
     const [next, monthRows, ahead, pkgs, comments, recent] = await Promise.all([
@@ -333,7 +376,7 @@
   };
 
   // ---------- 电脑版首页 ----------
-  function heroCard(d) {
+  function heroCard(d, previewMode = false) {
     const hero = n("section", null, { class: "fq-st-hero" });
     const body = n("div", null, { class: "fq-st-hero-body" });
     const left = n("div", null, { class: "fq-st-hero-main" });
@@ -355,7 +398,7 @@
     body.append(left);
     if (right.childNodes.length) body.append(right);
     hero.append(body);
-    if (x) {
+    if (x && !previewMode) {
       hero.classList.add("is-link");
       hero.tabIndex = 0;
       hero.setAttribute("role", "button");
@@ -383,8 +426,8 @@
     }
     return pkgs.length + " 个课时包 · 共 " + round(pkgs.reduce((s, p) => s + Number(p.units_total || 0), 0)) + " 课时";
   }
-  function upcomingPanel(d) {
-    const p = panel("接下来的课", null, canSchedule() ? link("我的课表 →", () => go("schedule")) : null);
+  function upcomingPanel(d, goFn = go, previewMode = false) {
+    const p = panel("接下来的课", null, canSchedule() ? link("我的课表 →", () => goFn("schedule")) : null);
     p.setAttribute("aria-label", "接下来的课");
     for (const r of d.upcoming) {
       const row = n("button", null, { type: "button", class: "fq-st-row" });
@@ -395,7 +438,8 @@
       row.append(dt, info);
       const cnt = r.participants_summary?.count || 0;
       if (r.participants_summary?.class_name || cnt > 1) row.append(pill("班课", "info"));
-      row.addEventListener("click", () => reviewScreen(content, r.id, () => go("home")));
+      if (!previewMode) row.addEventListener("click", () => reviewScreen(content, r.id, () => go("home")));
+      else row.disabled = true;
       p.append(row);
     }
     if (!d.upcoming.length) p.append(emptyLine("未来 30 天还没有排课。"));
@@ -417,10 +461,9 @@
     p.append(list);
     return p;
   }
-  async function deskHome(c) {
-    const d = await homeData();
+  function renderDeskHome(c, d, goFn = go, previewMode = false) {
     c.replaceChildren();
-    c.append(heroCard(d));
+    if (canSchedule()) c.append(heroCard(d, previewMode));
     const stats = n("section", null, { class: "fq-st-stats", "aria-label": "我的概况" });
     if (d.packages) stats.append(stat("剩余课时", "clock", d.balance, packageFoot(d.packages), "violet"));
     if (canSchedule()) stats.append(stat("本月已上", "check", d.attended, "节课 · 请假 " + d.leave + " 次"));
@@ -431,22 +474,28 @@
     const mainCol = n("div", null, { class: "fq-st-cm" });
     const sideCol = n("div", null, { class: "fq-st-cs" });
     if (d.total !== null) {
-      const p = panel("最近的老师点评", "每节课后老师写给你的反馈", link("全部点评", () => go("comments"), "fq-st-btn"));
+      const p = panel("最近的老师点评", "每节课后老师写给你的反馈", link("全部点评", () => goFn("comments"), "fq-st-btn"));
       p.setAttribute("aria-label", "最近点评");
       for (const note of d.notes.slice(0, 3)) p.append(noteCard(note));
       if (!d.notes.length) p.append(emptyLine("还没有老师点评，上完课后老师写的反馈会出现在这里。"));
       mainCol.append(p);
     }
-    if (canSchedule()) sideCol.append(upcomingPanel(d));
+    if (canSchedule()) sideCol.append(upcomingPanel(d, goFn, previewMode));
     if (d.packages) sideCol.append(packagesPanel(d.packages));
     if (mainCol.childElementCount) cols.append(mainCol);
     if (sideCol.childElementCount) cols.append(sideCol);
-    c.append(cols);
+    if (cols.childElementCount) c.append(cols);
+    if (!canSchedule() && !d.packages && d.total === null) {
+      c.append(UI.empty({ text: canPay() ? "当前仅开放缴费记录查看，请点左侧“课时与缴费”。" : "机构暂未对学员展示课表、点评或课时内容。" }));
+    }
+  }
+  async function deskHome(c) {
+    const d = await homeData();
+    renderDeskHome(c, d, go, false);
   }
 
   // ---------- 手机版首页 ----------
-  async function phoneHome(c) {
-    const d = await homeData();
+  function renderPhoneHome(c, d, goFn = go, previewMode = false) {
     c.replaceChildren();
     const x = d.next;
     if (canSchedule()) {
@@ -461,8 +510,10 @@
         const info = n("span", null, { class: "fq-st-rowtext" });
         info.append(n("b", x.course_name), n("small", F.range(x.start_at, x.duration || 60) + " · " + teacherName(x.teacher_name) + " · " + place(x)));
         row.append(box, info);
-        card.classList.add("is-link");
-        card.addEventListener("click", () => reviewScreen(c, x.id, () => go("home")));
+        if (!previewMode) {
+          card.classList.add("is-link");
+          card.addEventListener("click", () => reviewScreen(c, x.id, () => go("home")));
+        }
       } else row.append(n("span", "暂未安排下一节课，有疑问请联系教务老师。", { class: "fq-st-muted" }));
       card.append(row);
       c.append(card);
@@ -470,7 +521,7 @@
     if (d.packages) {
       const card = n("section", null, { class: "fq-st-card" });
       const top = n("div", null, { class: "fq-st-card-top" });
-      top.append(n("b", "剩余课时"), link("明细", () => go("credits")));
+      top.append(n("b", "剩余课时"), link("明细", () => goFn("credits")));
       card.append(top);
       for (const p of d.packages) {
         const item = n("div", null, { class: "fq-st-pkg" });
@@ -492,11 +543,18 @@
       card.append(top);
       if (note) {
         card.append(n("p", note.main || note.extra[0]?.[1] || "", { class: "fq-st-quote preserve-text" }));
-        card.append(link("全部 " + d.total + " 条 →", () => go("comments")));
+        card.append(link("全部 " + d.total + " 条 →", () => goFn("comments")));
       } else card.append(emptyLine("还没有老师点评。"));
       c.append(card);
     }
+    if (!canSchedule() && !d.packages && d.total === null) {
+      c.append(UI.empty({ text: canPay() ? "当前仅开放缴费记录，可在底部“我的 › 课时与缴费”查看。" : "机构暂未开启课表、点评或课时展示。" }));
+    }
     c.append(n("p", "请假请联系教务老师", { class: "fq-st-phint" }));
+  }
+  async function phoneHome(c) {
+    const d = await homeData();
+    renderPhoneHome(c, d, go, false);
   }
 
   // ---------- 老师点评 ----------
@@ -605,5 +663,292 @@
     c.append(card, menu, n("p", "学员账号只能查看。请假、调课、续费请联系教务老师。", { class: "fq-st-note" }));
   }
 
-  globalThis.ChannelFqStudent = { render, go, homeData };
+  // ---------- 顾问端「学生视角」预览 ----------
+  function renderPreview(host, payload = {}, effectiveView = null, opts = {}) {
+    const prev = previewCtx;
+    const viewCfg = effectiveView || payload.effective_view || { schedule: true, comments: true, balance: true, payments: false };
+    const device = opts.device === "phone" ? "phone" : "desk";
+    const previewData = payload.preview || {};
+    const sched = Array.isArray(previewData.schedule) ? previewData.schedule : [];
+    const ctx = {
+      student: payload.student || { name: "学员" },
+      view: viewCfg,
+      preview: previewData,
+      device,
+    };
+    const isTabEnabled = (k) => {
+      if (k === "home" || k === "my") return true;
+      if (k === "schedule") return ctx.view.schedule !== false;
+      if (k === "comments") return ctx.view.comments !== false;
+      if (k === "credits") return ctx.view.balance !== false || ctx.view.payments === true;
+      return false;
+    };
+    let activeTab = opts.tab && isTabEnabled(opts.tab) ? opts.tab : "home";
+    const jump = (k) => {
+      const next = isTabEnabled(k) ? k : "home";
+      activeTab = next;
+      opts.onTabChange?.(next);
+      paint();
+    };
+    const paint = () => {
+      const prevInner = previewCtx;
+      previewCtx = ctx;
+      try {
+        host.replaceChildren();
+        const box = n("div", null, { class: "fq-student fq-st-preview " + (device === "phone" ? "is-phone" : "is-desk") });
+        const slot = n("div", null, { class: "fq-st-head-slot" });
+        const body = n("section", null, { class: "fq-st-body" });
+        slot.replaceChildren(device === "phone" ? phoneHeader(activeTab) : deskHeader(activeTab));
+        if (device === "phone") {
+          const nav = n("nav", null, { class: "fq-st-tabs", "aria-label": "预览底部导航" });
+          for (const key of PHONE_NAV.filter(isTabEnabled)) {
+            const b = n("button", null, { type: "button", class: "fq-st-tab", "data-key": key });
+            b.append(n("i", null, { "aria-hidden": "true" }), n("span", VIEWS[key].short || VIEWS[key].label));
+            const navKey = key === "credits" ? "my" : key;
+            b.setAttribute("aria-current", (activeTab === "credits" ? "my" : activeTab) === navKey ? "page" : "false");
+            b.addEventListener("click", () => jump(key));
+            nav.append(b);
+          }
+          box.append(slot, body, nav);
+        } else {
+          const side = n("aside", null, { class: "fq-st-side", "aria-label": "预览导航" });
+          const brandBox = n("div", null, { class: "fq-st-brand" });
+          const copy = n("span");
+          copy.append(n("b", "枫琴教务中心"), n("i", "Student Preview"));
+          brandBox.append(logo(), copy);
+          const nav = n("nav", null, { class: "fq-st-nav" });
+          nav.append(n("p", "MY STUDY", { class: "fq-st-nl" }));
+          for (const key of DESK_NAV.filter(isTabEnabled)) {
+            const b = n("button", null, { type: "button", class: "fq-st-item", "data-key": key, "aria-current": String(activeTab === key) });
+            b.append(icon(ICONS[key]), n("span", VIEWS[key].label));
+            b.addEventListener("click", () => jump(key));
+            nav.append(b);
+          }
+          const who = n("div", null, { class: "fq-st-me" });
+          const meBox = n("div", null, { class: "fq-st-mebtn" });
+          const nm = n("span", null, { class: "fq-st-mename" });
+          nm.append(n("b", displayStudentName() || "学员"), n("small", "预览视角"));
+          meBox.append(avatar(), nm);
+          who.append(meBox);
+          side.append(brandBox, nav, who);
+          const main = n("main", null, { class: "fq-st-main" });
+          main.append(slot, body);
+          box.append(side, main);
+        }
+
+        if (activeTab === "home") {
+          const [mFrom, mTo] = monthBounds(todayBJ().slice(0, 7));
+          const visibleSched = canSchedule() ? sched : [];
+          const d = computeHomeData(
+            canSchedule() ? previewData.next_lesson || null : null,
+            visibleSched.filter((r) => day(r.start_at) >= mFrom && day(r.start_at) <= mTo),
+            visibleSched,
+            canBalance() ? { items: previewData.packages || [] } : null,
+            canComments() ? { items: previewData.comments || [], total: (previewData.comments || []).length } : null,
+            { items: visibleSched },
+          );
+          if (device === "phone") renderPhoneHome(body, d, jump, true);
+          else renderDeskHome(body, d, jump, true);
+        } else if (activeTab === "schedule") {
+          const list = [...sched].sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
+          const p = panel("课表预览", "仅展示排课时间、课程、老师与地点");
+          for (const r of list) {
+            const row = n("div", null, { class: "fq-st-row" });
+            const dt = n("span", null, { class: "fq-st-dt" });
+            dt.append(n("b", String(Number(day(r.start_at).slice(8)))), n("span", wd(r.start_at)));
+            const info = n("span", null, { class: "fq-st-rowtext" });
+            info.append(n("b", r.course_name || "课程"), n("small", md(day(r.start_at)) + " " + F.range(r.start_at, r.duration || 60) + " · " + place(r) + " · " + teacherName(r.teacher_name)));
+            const att = ATT[r.own_attendance || r.status];
+            row.append(dt, info, att ? pill(att[0], att[1]) : pill("待上", "muted"));
+            p.append(row);
+          }
+          if (!list.length) p.append(emptyLine("近期暂无排课。"));
+          body.append(p);
+        } else if (activeTab === "comments") {
+          const map = new Map();
+          for (const r of sched) if (r?.id) map.set(r.id, r);
+          const list = previewData.comments || [];
+          const p = panel("全部点评", "共 " + list.length + " 条");
+          const wrap = n("div", null, { class: "fq-st-cmts" });
+          for (const x of list) wrap.append(noteCard(noteOf(x, map), { full: true }));
+          if (!list.length) wrap.append(emptyLine("还没有老师点评。"));
+          p.append(wrap);
+          body.append(p);
+        } else if (activeTab === "credits") {
+          const grid = n("div", null, { class: "fq-st-cols" });
+          const mainCol = n("div", null, { class: "fq-st-cm" });
+          const sideCol = n("div", null, { class: "fq-st-cs" });
+          if (canBalance()) {
+            const pkgs = (previewData.packages || []).filter((p) => p.status === "active" || Number(p.balance) > 0);
+            mainCol.append(packagesPanel(pkgs, "课时包余额"));
+            const txs = previewData.package_transactions || [];
+            const p = panel("课时变动", "最近的购买、上课扣课与调整");
+            for (const t of txs.slice(0, 20)) {
+              const line = n("div", null, { class: "fq-st-line" });
+              line.append(n("span", slash(day(t.date || t.created_at || "")) + " " + (t.note || TX[t.type] || "变动")), n("b", (t.delta > 0 ? "+" : "") + round(t.delta), { class: t.delta < 0 ? "is-minus" : "is-plus" }));
+              p.append(line);
+            }
+            if (!txs.length) p.append(emptyLine("暂无课时变动。"));
+            mainCol.append(p);
+          }
+          if (canPay()) {
+            const p = panel("缴费记录");
+            const pays = [...(previewData.payments || [])].sort((a, b) => String(b.paid_at || "").localeCompare(String(a.paid_at || "")));
+            for (const r of pays) {
+              const line = n("div", null, { class: "fq-st-line" });
+              const l = n("span");
+              l.append(r.paid_at || "", n("small", " " + (r.method || "已登记") + (r.note ? " · " + r.note : "")));
+              line.append(l, n("b", F.money(r.amount)));
+              p.append(line);
+            }
+            if (!pays.length) p.append(emptyLine("还没有缴费记录。"));
+            sideCol.append(p);
+          }
+          if (mainCol.childElementCount) grid.append(mainCol);
+          if (sideCol.childElementCount) grid.append(sideCol);
+          if (grid.childElementCount) body.append(grid);
+          else body.append(UI.empty({ text: "机构暂未开放此页内容，请联系教务老师。" }));
+        } else if (activeTab === "my") {
+          const card = n("section", null, { class: "fq-st-card fq-st-mecard" });
+          const t = n("div");
+          t.append(n("b", displayStudentName() || "学员"), n("span", "学员 · 枫琴教务中心", { class: "fq-st-muted" }));
+          card.append(avatar("is-big"), t);
+          const menu = n("div", null, { class: "fq-st-card fq-st-menu" });
+          if (isTabEnabled("credits")) {
+            const b = n("button", null, { type: "button", class: "fq-st-menu-item" });
+            b.append(n("span", "课时与缴费"), n("span", "›", { class: "fq-st-muted", "aria-hidden": "true" }));
+            b.addEventListener("click", () => jump("credits"));
+            menu.append(b);
+          }
+          body.append(card, menu, n("p", "学员账号只能查看。请假、调课、续费请联系教务老师。", { class: "fq-st-note" }));
+        }
+        host.append(box);
+      } finally {
+        previewCtx = prevInner;
+      }
+    };
+    try {
+      paint();
+    } finally {
+      previewCtx = prev;
+    }
+  }
+
+  async function openDrawer(id, row) {
+    const view = UI.drawer({ title: "学生视角 · " + row.name, subtitle: "控制该学员登录后看到的内容；预览实时跟随下方开关变化" });
+    view.element.classList.add("fq-st-sv-drawer");
+    const loading = n("p", "正在载入学员端视角数据…", { class: "fq-st-empty" });
+    view.body.append(loading);
+    let payload;
+    try {
+      payload = await api("c3/students/" + encodeURIComponent(id) + "/student-view");
+    } catch (e) {
+      loading.textContent = e.message || "载入失败";
+      return;
+    }
+    const defaults = payload.org_defaults || { schedule: true, comments: true, balance: true, payments: false };
+    const draft = {
+      schedule: payload.view_options?.schedule ?? null,
+      comments: payload.view_options?.comments ?? null,
+      balance: payload.view_options?.balance ?? null,
+      payments: payload.view_options?.payments ?? null,
+    };
+    let version = payload.version ?? row.version;
+    let device = phone?.matches ? "phone" : "desk";
+    let tab = "home";
+    const eff = () => ({
+      schedule: draft.schedule ?? defaults.schedule !== false,
+      comments: draft.comments ?? defaults.comments !== false,
+      balance: draft.balance ?? defaults.balance !== false,
+      payments: draft.payments ?? defaults.payments === true,
+    });
+
+    const wrap = n("div", null, { class: "fq-st-sv-wrap" });
+    const barRow = n("div", null, { class: "fq-st-sv-bar" });
+    const devSeg = n("div", null, { class: "fq-st-sv-tri", role: "group", "aria-label": "预览设备" });
+    const devBtns = new Map();
+    for (const [k, label] of [["desk", "电脑端"], ["phone", "手机端"]]) {
+      const b = n("button", label, { type: "button", class: device === k ? "is-on" : "" });
+      b.addEventListener("click", () => {
+        device = k;
+        for (const [dk, db] of devBtns) db.classList.toggle("is-on", dk === device);
+        drawPreview();
+      });
+      devBtns.set(k, b);
+      devSeg.append(b);
+    }
+    barRow.append(n("span", "单学员覆盖：设为“显示 / 隐藏”仅影响当前学员；设为“跟随默认”则随机构设置同步。", { class: "fq-st-sv-bar-note" }), devSeg);
+
+    const grid = n("div", null, { class: "fq-st-sv-grid" });
+    const stage = n("div", null, { class: "fq-st-sv-stage" });
+    const MODS = [
+      ["schedule", "我的课表", "首页 Next lesson、近期安排与课表页"],
+      ["comments", "老师点评", "首页最近点评与全部点评页"],
+      ["balance", "剩余课时", "课时包余额与课时变动明细"],
+      ["payments", "缴费记录", "学员端缴费金额与收款明细"],
+    ];
+    const triMap = new Map();
+    const syncButtons = () => {
+      for (const [key, btns] of triMap) {
+        const cur = draft[key];
+        for (const [val, b] of btns) b.classList.toggle("is-on", cur === val);
+      }
+    };
+    const drawPreview = () => {
+      renderPreview(stage, payload, eff(), {
+        device,
+        tab,
+        onTabChange: (t) => (tab = t),
+      });
+    };
+    for (const [key, label, hint] of MODS) {
+      const item = n("div", null, { class: "fq-st-sv-item" });
+      const lbl = n("div", null, { class: "fq-st-sv-label" });
+      lbl.append(n("b", label), n("small", hint + "（默认" + (defaults[key] ? "显示" : "隐藏") + "）"));
+      const tri = n("div", null, { class: "fq-st-sv-tri", role: "group", "aria-label": label });
+      const btns = [];
+      for (const [val, text] of [[null, "跟随默认"], [true, "显示"], [false, "隐藏"]]) {
+        const b = n("button", text, { type: "button" });
+        b.addEventListener("click", () => {
+          draft[key] = val;
+          syncButtons();
+          drawPreview();
+        });
+        btns.push([val, b]);
+        tri.append(b);
+      }
+      triMap.set(key, btns);
+      item.append(lbl, tri);
+      grid.append(item);
+    }
+    syncButtons();
+    wrap.append(barRow, grid, stage);
+    view.body.replaceChildren(wrap);
+    drawPreview();
+
+    view.footer.append(
+      button("恢复全部默认", () => {
+        for (const [k] of MODS) draft[k] = null;
+        syncButtons();
+        drawPreview();
+      }),
+      n("span", null, { class: "fq-st-sp" }),
+      button("取消", () => view.close()),
+      button(
+        "保存设置",
+        async () => {
+          const res = await api("c3/students/" + encodeURIComponent(id) + "/student-view", "PUT", {
+            view_options: draft,
+            version,
+          });
+          version = res?.version ?? version;
+          notice("已保存「" + row.name + "」的学员端显示设置", "success");
+          await view.close();
+        },
+        "primary",
+      ),
+    );
+  }
+
+  globalThis.ChannelFqStudent = { render, go, homeData, renderPreview, openDrawer };
 })();
