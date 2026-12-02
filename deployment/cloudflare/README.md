@@ -7,7 +7,7 @@
 | 类型 | 名称 | 说明 |
 |---|---|---|
 | Pages | `fengqin-crm-prod` | 站点，正式地址 https://edu.fantasmearts.com（腾讯云 DNS：`edu` CNAME → `fengqin-crm-prod.pages.dev`）；`pages.dev` 地址因 APP_HOST 限制返回 404 |
-| D1 | `fengqin-crm-prod`（f4eaf652-ce6d-4098-909b-0f6563dbfd31，APAC） | 已执行迁移 0001–0035 |
+| D1 | `fengqin-crm-prod`（f4eaf652-ce6d-4098-909b-0f6563dbfd31，APAC） | 已执行迁移 0001–0036 |
 | R2 | `fengqin-media-prod`、`fengqin-backups-prod` | 私有 |
 | Worker | `fengqin-backup-prod` | 定时备份，cron `0 19 * * *`、`*/5 * * * *`，无公开地址 |
 
@@ -68,3 +68,4 @@ D1 没有 `d1_migrations` 表，迁移是逐个文件手动执行的；新增迁
 | 2026-11-23 09:00 | 1d29e4a | PR #33 任务 #14 上线：`UI.datePicker` 支持键盘多格式手动输入与日历「上/下个月」防失焦翻月、年月快选面板；Pages `fengqin-crm-prod`（Deployment `ea427c1f`）。 |
 | 2026-11-24 07:40 | fee425a | PR #34/#35/#36（#12 平板溢出清零与菜单视口夹紧、#11 全站按钮交互反馈、#4 死代码第 5 批、`#15` 可用性回归）合入 `main` 后更新 Pages `fengqin-crm-prod`（Deployment `2af262cb`）；只读核对线上 `/login` 资源 `tenant.css?v=8468806870ad`、`tenant.js?v=535dc52e35e9` SHA-256 与本地构建一致、桌面/手机零报错零溢出、`/api/setup` 正常、`/api/tools/leads` 返回 401。 |
 | 2026-11-24 12:52 | 25194ee | PR #37–#43（`#5` 后端清理批次 1、#14 日期 E2E 修复、财务「确认收入来源明细」前后端与 `read-batch` 联动及双表导出、后端补审与尾号搜索 422/503 加固）合入 `main` 后部署，无新迁移（保持 0035）：更新备份 Worker `fengqin-backup-prod`（Version `d42a0b99-90ff-41c3-9b13-581efbac0c99`）与 Pages `fengqin-crm-prod`（Deployment `75074c20`，环境变量与绑定未改动）。上线只读核对：`/api/setup` 返回 `{"initialized":true}`；`/login` 静态资源 `tenant.css?v=283bc3ac3867`、`tenant.js?v=928a7b46c157` SHA-256 与本地 `dist/` 完全一致；5 个受保护接口（含新接口 `/api/c3/report/earned`）未登录均返回 401；已下线接口 `/api/public/theme.css`、`/api/workbench`、`/api/renewals` 返回 404；桌面 `1440×900` 与手机 `390×844` 零报错零溢出。 |
+| 2026-12-02 07:01 | 96004e4 | Antigravity 临时授权上线（含 PR #46、PR #47：#18 顾问端学生视角控制与预览、#19 外部顾问角色限定杭州校区及教师授课校区标签、`FULL_BACKUP_VERSION` 35→36、0036 迁移）。临时库 `fengqin-parity-tmp`（`bda0a9e1-241b-4d79-b6f4-61497303fc4e`）基线对齐与 `0036` 演练核对通过后已删除（见 `docs/qa/迁移演练_2026-12-02.md`）。生产 D1 迁移前 Time Travel 书签：`00000db4-00000000-00005135-a11ff951cb69faab317045a6fdaf2d53`；执行 `0036`（34.84ms，三列就位、既有行数 `students=2/users=5/teachers=7/lessons=29` 无异常）；同步部署备份 Worker `fengqin-backup-prod`（Version `5f1d5ed1-413d-4c0b-b620-900f5e6ce6e3`）与 Pages `fengqin-crm-prod`（Deployment `376f2bf7`，环境变量与绑定未改动）。上线核对：`/api/setup` `{"initialized":true}`；`/login` 资源 `tenant.css?v=33868131cc21`、`tenant.js?v=4bab9947a4e1` SHA-256 与本地 `dist/` 一致；6 个受保护接口（含 `/api/c3/students/s1/student-view`）未登录均 401；桌面/手机 `/login` 无 `pageerror` 无横向溢出。 |
