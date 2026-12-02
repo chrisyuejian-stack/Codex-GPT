@@ -664,9 +664,72 @@
   }
 
   // ---------- 顾问端「学生视角」预览 ----------
+  function previewSchedulePage(body, sched, nextLesson, previewDate, onDateChange, initialOff) {
+    const from = weekStart(previewDate),
+      to = dateShift(from, 6),
+      today = todayBJ();
+    const list = [...sched].sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
+    const items = list.filter((r) => day(r.start_at) >= from && day(r.start_at) <= to);
+    const next = nextLesson || list.find((r) => r.status === "planned" && !r.source_course_id && Date.parse(r.start_at) > Date.now()) || null;
+
+    const hero = n("section", null, { class: "v-m-hero is-next" });
+    if (next) {
+      const d = day(next.start_at);
+      hero.append(
+        n("span", "下一节课" + (relText(d) ? " · " + relText(d) : ""), { class: "v-m-hero-label" }),
+        n("strong", slash(d) + " " + wd(d) + " " + F.range(next.start_at, next.duration || 60), { class: "v-m-hero-time" }),
+        n("span", (next.course_name || "课程") + " · " + teacherName(next.teacher_name) + " · " + place(next)),
+        n("small", "需要请假请提前联系机构教务"),
+      );
+    } else hero.append(n("span", "下一节课", { class: "v-m-hero-label" }), n("strong", "暂未安排", { class: "v-m-hero-time" }), n("small", "有疑问请联系机构老师"));
+    body.append(hero);
+
+    const title = n("div", null, { class: "v-m-daytitle" });
+    title.append(n("h2", (from <= today && today <= to ? "本周 · " : "") + slash(from) + " 至 " + slash(to)), n("span", "共 " + items.length + " 节", { class: "fq-st-muted" }));
+    const nav = n("div", null, { class: "v-m-weeknav" });
+    nav.append(
+      button("‹ 上周", () => onDateChange(dateShift(previewDate, -7))),
+      button("本周", () => onDateChange(today)),
+      button("下周 ›", () => onDateChange(dateShift(previewDate, 7))),
+    );
+    body.append(title, nav);
+
+    const weekBox = n("div", null, { class: "v-m-week" });
+    const cc = globalThis.ChannelV2?.colorClass;
+    for (const row of items) {
+      const card = n("button", null, { type: "button", class: "v-m-lesson " + (cc ? cc(row) : "") });
+      const time = n("span", null, { class: "v-m-time" });
+      time.append(n("strong", wd(day(row.start_at))), n("small", F.time(row.start_at)));
+      const bd = n("span", null, { class: "v-m-body" });
+      bd.append(
+        n("strong", row.course_name || "课程"),
+        n("small", teacherName(row.teacher_name) + " · " + place(row)),
+      );
+      const tags = n("span", null, { class: "v-m-tags" });
+      const att = ATT[row.own_attendance];
+      if (att) tags.append(pill(att[0] + (row.own_deducted ? " · 扣 " + row.own_deducted + " 课时" : ""), att[1]));
+      else if (row.status === "planned" && Date.parse(row.start_at) < Date.now()) tags.append(pill("待老师销课", "warn"));
+      else tags.append(pill(row.status === "cancelled" ? "已取消" : "待上课", ""));
+      bd.append(tags);
+      card.append(time, bd);
+      card.addEventListener("click", () => notice("预览模式下仅展示排课卡片"));
+      weekBox.append(card);
+    }
+    if (!items.length) {
+      const msg = initialOff
+        ? "已切换为显示课表（保存设置后，学员端将实时载入完整周课表）。"
+        : list.length
+          ? "这一周暂无排课（可点击“下周 ›”查看近 30 天内其余课程）。"
+          : "这一周没有课。";
+      weekBox.append(emptyLine(msg));
+    }
+    body.append(weekBox);
+  }
+
   function renderPreview(host, payload = {}, effectiveView = null, opts = {}) {
     const prev = previewCtx;
     const viewCfg = effectiveView || payload.effective_view || { schedule: true, comments: true, balance: true, payments: false };
+    const initialEff = opts.initialEffective || payload.effective_view || {};
     const device = opts.device === "phone" ? "phone" : "desk";
     const previewData = payload.preview || {};
     const sched = Array.isArray(previewData.schedule) ? previewData.schedule : [];
@@ -684,6 +747,7 @@
       return false;
     };
     let activeTab = opts.tab && isTabEnabled(opts.tab) ? opts.tab : "home";
+    let previewDate = opts.previewDate || todayBJ();
     const jump = (k) => {
       const next = isTabEnabled(k) ? k : "home";
       activeTab = next;
@@ -696,10 +760,13 @@
       try {
         host.replaceChildren();
         const box = n("div", null, { class: "fq-student fq-st-preview " + (device === "phone" ? "is-phone" : "is-desk") });
+        box.dataset.view = activeTab;
         const slot = n("div", null, { class: "fq-st-head-slot" });
         const body = n("section", null, { class: "fq-st-body" });
         slot.replaceChildren(device === "phone" ? phoneHeader(activeTab) : deskHeader(activeTab));
         if (device === "phone") {
+          const scroll = n("div", null, { class: "fq-st-phone-scroll" });
+          scroll.append(slot, body);
           const nav = n("nav", null, { class: "fq-st-tabs", "aria-label": "预览底部导航" });
           for (const key of PHONE_NAV.filter(isTabEnabled)) {
             const b = n("button", null, { type: "button", class: "fq-st-tab", "data-key": key });
@@ -709,14 +776,14 @@
             b.addEventListener("click", () => jump(key));
             nav.append(b);
           }
-          box.append(slot, body, nav);
+          box.append(scroll, nav);
         } else {
           const side = n("aside", null, { class: "fq-st-side", "aria-label": "预览导航" });
           const brandBox = n("div", null, { class: "fq-st-brand" });
           const copy = n("span");
-          copy.append(n("b", "枫琴教务中心"), n("i", "Student Preview"));
+          copy.append(n("b", "枫琴教务中心"), n("i", "Student Portal"));
           brandBox.append(logo(), copy);
-          const nav = n("nav", null, { class: "fq-st-nav" });
+          const nav = n("nav", null, { class: "fq-st-nav", "aria-label": "学员导航" });
           nav.append(n("p", "MY STUDY", { class: "fq-st-nl" }));
           for (const key of DESK_NAV.filter(isTabEnabled)) {
             const b = n("button", null, { type: "button", class: "fq-st-item", "data-key": key, "aria-current": String(activeTab === key) });
@@ -724,13 +791,18 @@
             b.addEventListener("click", () => jump(key));
             nav.append(b);
           }
+          const apply = n("nav", null, { class: "fq-st-nav", "aria-label": "申请" });
+          const soon = n("div", null, { class: "fq-st-item is-soon", "aria-disabled": "true" });
+          soon.append(icon(ICONS.apply), n("span", "留学申请"), n("small", "即将开放", { class: "fq-st-soon" }));
+          apply.append(n("p", "APPLICATION", { class: "fq-st-nl" }), soon);
           const who = n("div", null, { class: "fq-st-me" });
-          const meBox = n("div", null, { class: "fq-st-mebtn" });
+          const meBtn = n("button", null, { type: "button", class: "fq-st-mebtn", "data-key": "my", "aria-current": String(activeTab === "my") });
           const nm = n("span", null, { class: "fq-st-mename" });
-          nm.append(n("b", displayStudentName() || "学员"), n("small", "预览视角"));
-          meBox.append(avatar(), nm);
-          who.append(meBox);
-          side.append(brandBox, nav, who);
+          nm.append(n("b", displayStudentName() || "学员"), n("small", "学员"));
+          meBtn.append(avatar(), nm);
+          meBtn.addEventListener("click", () => jump("my"));
+          who.append(meBtn, link("退出", () => notice("预览模式下不可退出"), "fq-st-out"));
+          side.append(brandBox, nav, apply, who);
           const main = n("main", null, { class: "fq-st-main" });
           main.append(slot, body);
           box.append(side, main);
@@ -750,37 +822,46 @@
           if (device === "phone") renderPhoneHome(body, d, jump, true);
           else renderDeskHome(body, d, jump, true);
         } else if (activeTab === "schedule") {
-          const list = [...sched].sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
-          const p = panel("课表预览", "仅展示排课时间、课程、老师与地点");
-          for (const r of list) {
-            const row = n("div", null, { class: "fq-st-row" });
-            const dt = n("span", null, { class: "fq-st-dt" });
-            dt.append(n("b", String(Number(day(r.start_at).slice(8)))), n("span", wd(r.start_at)));
-            const info = n("span", null, { class: "fq-st-rowtext" });
-            info.append(n("b", r.course_name || "课程"), n("small", md(day(r.start_at)) + " " + F.range(r.start_at, r.duration || 60) + " · " + place(r) + " · " + teacherName(r.teacher_name)));
-            const att = ATT[r.own_attendance || r.status];
-            row.append(dt, info, att ? pill(att[0], att[1]) : pill("待上", "muted"));
-            p.append(row);
-          }
-          if (!list.length) p.append(emptyLine("近期暂无排课。"));
-          body.append(p);
+          previewSchedulePage(
+            body,
+            sched,
+            previewData.next_lesson || null,
+            previewDate,
+            (nextDate) => {
+              previewDate = nextDate;
+              opts.onDateChange?.(nextDate);
+              paint();
+            },
+            initialEff.schedule === false,
+          );
         } else if (activeTab === "comments") {
           const map = new Map();
           for (const r of sched) if (r?.id) map.set(r.id, r);
           const list = previewData.comments || [];
-          const p = panel("全部点评", "共 " + list.length + " 条");
+          const p = panel("全部点评", "共 " + list.length + " 条 · 每节课后老师写给你的反馈");
           const wrap = n("div", null, { class: "fq-st-cmts" });
           for (const x of list) wrap.append(noteCard(noteOf(x, map), { full: true }));
-          if (!list.length) wrap.append(emptyLine("还没有老师点评。"));
+          if (!list.length)
+            wrap.append(
+              emptyLine(
+                initialEff.comments === false
+                  ? "已切换为显示老师点评（保存设置后，学员端将载入全部点评）。"
+                  : "还没有老师点评，上完课后老师写的反馈会出现在这里。",
+              ),
+            );
           p.append(wrap);
           body.append(p);
         } else if (activeTab === "credits") {
+          if (device === "phone") body.append(link("‹ 返回我的", () => jump("my"), "fq-st-link fq-st-pback"));
           const grid = n("div", null, { class: "fq-st-cols" });
           const mainCol = n("div", null, { class: "fq-st-cm" });
           const sideCol = n("div", null, { class: "fq-st-cs" });
           if (canBalance()) {
             const pkgs = (previewData.packages || []).filter((p) => p.status === "active" || Number(p.balance) > 0);
             mainCol.append(packagesPanel(pkgs, "课时包余额"));
+            if (!pkgs.length && initialEff.balance === false) {
+              mainCol.append(n("p", "已切换为显示剩余课时（保存设置后，学员端将实时载入课时包余额）。", { class: "fq-st-note" }));
+            }
             const txs = previewData.package_transactions || [];
             const p = panel("课时变动", "最近的购买、上课扣课与调整");
             for (const t of txs.slice(0, 20)) {
@@ -801,7 +882,14 @@
               line.append(l, n("b", F.money(r.amount)));
               p.append(line);
             }
-            if (!pays.length) p.append(emptyLine("还没有缴费记录。"));
+            if (!pays.length)
+              p.append(
+                emptyLine(
+                  initialEff.payments === false
+                    ? "已切换为显示缴费记录（保存设置后，学员端将展示已登记的缴费明细）。"
+                    : "还没有缴费记录。",
+                ),
+              );
             sideCol.append(p);
           }
           if (mainCol.childElementCount) grid.append(mainCol);
@@ -814,10 +902,16 @@
           t.append(n("b", displayStudentName() || "学员"), n("span", "学员 · 枫琴教务中心", { class: "fq-st-muted" }));
           card.append(avatar("is-big"), t);
           const menu = n("div", null, { class: "fq-st-card fq-st-menu" });
-          if (isTabEnabled("credits")) {
-            const b = n("button", null, { type: "button", class: "fq-st-menu-item" });
-            b.append(n("span", "课时与缴费"), n("span", "›", { class: "fq-st-muted", "aria-hidden": "true" }));
-            b.addEventListener("click", () => jump("credits"));
+          const items = [
+            isTabEnabled("credits") ? ["课时与缴费", () => jump("credits")] : null,
+            ["修改密码", () => notice("预览视角下不可修改学员密码")],
+            ["登录设备", () => notice("预览视角下不展示登录设备")],
+            ["退出登录", () => notice("预览视角下不可退出"), true],
+          ].filter(Boolean);
+          for (const [label, fn, danger] of items) {
+            const b = n("button", null, { type: "button", class: "fq-st-menu-item" + (danger ? " is-danger" : "") });
+            b.append(n("span", label), n("span", "›", { class: "fq-st-muted", "aria-hidden": "true" }));
+            b.addEventListener("click", fn);
             menu.append(b);
           }
           body.append(card, menu, n("p", "学员账号只能查看。请假、调课、续费请联系教务老师。", { class: "fq-st-note" }));
@@ -834,28 +928,86 @@
     }
   }
 
-  async function openDrawer(id, row) {
-    const view = UI.drawer({ title: "学生视角 · " + row.name, subtitle: "控制该学员登录后看到的内容；预览实时跟随下方开关变化" });
-    view.element.classList.add("fq-st-sv-drawer");
-    const loading = n("p", "正在载入学员端视角数据…", { class: "fq-st-empty" });
-    view.body.append(loading);
-    let payload;
-    try {
-      payload = await api("c3/students/" + encodeURIComponent(id) + "/student-view");
-    } catch (e) {
-      loading.textContent = e.message || "载入失败";
-      return;
+  function applyScaleClass(stageEl, innerEl, baseWidth) {
+    if (!stageEl?.isConnected || !innerEl?.isConnected) return;
+    const w = stageEl.clientWidth;
+    if (!w) return;
+    const pct = Math.min(100, Math.max(24, Math.floor((w / baseWidth) * 50) * 2));
+    for (const c of [...innerEl.classList]) if (c.startsWith("fq-st-sc-")) innerEl.classList.remove(c);
+    innerEl.classList.add("fq-st-sc-" + pct);
+  }
+
+  function mountPreviewFrame(stageHost, payload, effectiveView, opts = {}) {
+    const device = opts.device === "phone" ? "phone" : "desk";
+    const baseWidth = device === "phone" ? 390 : 1280;
+    if (stageHost.__ro) {
+      stageHost.__ro.disconnect();
+      stageHost.__ro = null;
     }
+    stageHost.replaceChildren();
+
+    const frame = n("div", null, { class: "fq-st-dev-frame " + (device === "phone" ? "is-phone" : "is-desk") });
+    if (device === "desk") {
+      const chrome = n("div", null, { class: "fq-st-dev-chrome is-desk" });
+      const dots = n("span", null, { class: "fq-st-dev-dots", "aria-hidden": "true" });
+      dots.append(n("i"), n("i"), n("i"));
+      chrome.append(
+        dots,
+        n("span", "https://edu.fantasmearts.com/app", { class: "fq-st-dev-url" }),
+        n("span", "电脑端 · 1280 × 800", { class: "fq-st-dev-dim" }),
+      );
+      frame.append(chrome);
+    } else {
+      const cap = n("div", null, { class: "fq-st-dev-cap" });
+      cap.append(n("span", "手机端 · 390 × 844 真实比例", { class: "fq-st-dev-dim" }));
+      frame.append(cap);
+    }
+
+    const bezel = device === "phone" ? n("div", null, { class: "fq-st-phone-bezel" }) : null;
+    if (bezel) {
+      const notchBar = n("div", null, { class: "fq-st-phone-statusbar", "aria-hidden": "true" });
+      notchBar.append(n("span", "9:41", { class: "fq-st-phone-clock" }), n("span", null, { class: "fq-st-phone-island" }), n("span", "5G", { class: "fq-st-phone-sig" }));
+      bezel.append(notchBar);
+    }
+
+    const scaleStage = n("div", null, { class: "fq-st-scale-stage " + (device === "phone" ? "is-phone" : "is-desk") });
+    const scaleInner = n("div", null, {
+      class: "fq-st-scale-inner " + (device === "phone" ? "is-phone fq-st-sc-82" : "is-desk fq-st-sc-76"),
+    });
+    renderPreview(scaleInner, payload, effectiveView, opts);
+    scaleStage.append(scaleInner);
+    if (bezel) {
+      bezel.append(scaleStage);
+      frame.append(bezel);
+    } else frame.append(scaleStage);
+    stageHost.append(frame);
+
+    const sync = () => applyScaleClass(scaleStage, scaleInner, baseWidth);
+    requestAnimationFrame(sync);
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(sync);
+      ro.observe(scaleStage);
+      stageHost.__ro = ro;
+    }
+  }
+
+  function buildStudentViewWorkspace(payload, { back, onSaved } = {}) {
     const defaults = payload.org_defaults || { schedule: true, comments: true, balance: true, payments: false };
+    const initialEffective = payload.effective_view || { schedule: true, comments: true, balance: true, payments: false };
     const draft = {
       schedule: payload.view_options?.schedule ?? null,
       comments: payload.view_options?.comments ?? null,
       balance: payload.view_options?.balance ?? null,
       payments: payload.view_options?.payments ?? null,
     };
-    let version = payload.version ?? row.version;
+    let version = payload.version;
     let device = phone?.matches ? "phone" : "desk";
     let tab = "home";
+    let previewDate = todayBJ();
+    const studentId = payload.student?.id;
+    const studentName = payload.student?.name || "学员";
+    const statusLabel = { active: "在读", paused: "暂停", archived: "归档" }[payload.student?.status] || "";
+
     const eff = () => ({
       schedule: draft.schedule ?? defaults.schedule !== false,
       comments: draft.comments ?? defaults.comments !== false,
@@ -863,8 +1015,22 @@
       payments: draft.payments ?? defaults.payments === true,
     });
 
-    const wrap = n("div", null, { class: "fq-st-sv-wrap" });
-    const barRow = n("div", null, { class: "fq-st-sv-bar" });
+    const page = n("div", null, { class: "fq-st fq-st-sv-page" });
+    const headBar = n("div", null, { class: "fq-st-sv-head" });
+    const headLeft = n("div", null, { class: "fq-st-sv-head-left" });
+    if (back) {
+      const backBtn = button("← 返回学员", back);
+      backBtn.classList.add("fq-st-btn");
+      headLeft.append(backBtn);
+    }
+    const titleWrap = n("div", null, { class: "fq-st-sv-title" });
+    const titleRow = n("div", null, { class: "fq-st-sv-trow" });
+    titleRow.append(n("h2", "学生视角 · " + studentName));
+    if (statusLabel) titleRow.append(pill(statusLabel, payload.student?.status === "active" ? "ok" : "warn"));
+    titleWrap.append(titleRow, n("p", "调整模块开关，右侧实时预览电脑端与手机端实际展示效果", { class: "fq-st-sv-sub" }));
+    headLeft.append(titleWrap);
+
+    const headRight = n("div", null, { class: "fq-st-sv-head-right" });
     const devSeg = n("div", null, { class: "fq-st-sv-tri", role: "group", "aria-label": "预览设备" });
     const devBtns = new Map();
     for (const [k, label] of [["desk", "电脑端"], ["phone", "手机端"]]) {
@@ -877,35 +1043,92 @@
       devBtns.set(k, b);
       devSeg.append(b);
     }
-    barRow.append(n("span", "单学员覆盖：设为“显示 / 隐藏”仅影响当前学员；设为“跟随默认”则随机构设置同步。", { class: "fq-st-sv-bar-note" }), devSeg);
+    const resetBtn = button("恢复全部默认", () => {
+      for (const [k] of MODS) draft[k] = null;
+      syncButtons();
+      drawPreview();
+    });
+    resetBtn.classList.add("fq-st-btn");
+    const saveBtn = button(
+      "保存设置",
+      async () => {
+        const res = await api("c3/students/" + encodeURIComponent(studentId) + "/student-view", "PUT", {
+          view_options: draft,
+          version,
+        });
+        version = res?.version ?? version;
+        notice("已保存「" + studentName + "」的学员端显示设置", "success");
+        onSaved?.(res);
+      },
+      "primary",
+    );
+    saveBtn.classList.add("fq-st-btn", "is-primary");
+    headRight.append(devSeg, resetBtn, saveBtn);
+    headBar.append(headLeft, headRight);
 
-    const grid = n("div", null, { class: "fq-st-sv-grid" });
+    const layout = n("div", null, { class: "fq-st-sv-layout" });
+    const ctrl = n("aside", null, { class: "fq-st-sv-ctrl", "aria-label": "端内显示开关" });
     const stage = n("div", null, { class: "fq-st-sv-stage" });
+
     const MODS = [
-      ["schedule", "我的课表", "首页 Next lesson、近期安排与课表页"],
-      ["comments", "老师点评", "首页最近点评与全部点评页"],
-      ["balance", "剩余课时", "课时包余额与课时变动明细"],
-      ["payments", "缴费记录", "学员端缴费金额与收款明细"],
+      ["schedule", "我的课表", "首页 Next lesson、本周/下周课表与近期安排"],
+      ["comments", "老师点评", "首页最近点评与全部点评详情"],
+      ["balance", "剩余课时", "课时包余额进度条与课时变动明细"],
+      ["payments", "缴费记录", "学员端缴费金额、收款方式与日期"],
     ];
     const triMap = new Map();
+    const stateBadges = new Map();
+    const summaryText = n("p", "", { class: "fq-st-sv-summary" });
+
     const syncButtons = () => {
+      const curEff = eff();
       for (const [key, btns] of triMap) {
         const cur = draft[key];
         for (const [val, b] of btns) b.classList.toggle("is-on", cur === val);
+        const badge = stateBadges.get(key);
+        if (badge) {
+          const on = !!curEff[key];
+          badge.textContent = on ? "显示中" : "已隐藏";
+          badge.className = "fq-st-pill " + (on ? "ok" : "");
+        }
       }
+      const shownNames = MODS.filter(([k]) => curEff[k]).map(([, l]) => l);
+      summaryText.textContent = shownNames.length
+        ? "当前生效可见：" + shownNames.join("、") + "。"
+        : "当前课表、点评、剩余课时与缴费已全部对本学员隐藏。";
     };
+
     const drawPreview = () => {
-      renderPreview(stage, payload, eff(), {
+      mountPreviewFrame(stage, payload, eff(), {
         device,
         tab,
+        previewDate,
+        initialEffective,
         onTabChange: (t) => (tab = t),
+        onDateChange: (d) => (previewDate = d),
       });
     };
+
+    const noteCardBox = n("div", null, { class: "fq-st-card fq-st-sv-notebox" });
+    noteCardBox.append(
+      n("p", "单学员控制：设为「显示 / 隐藏」仅影响该学员；设为「跟随默认」则随「设置」中的机构开关同步。", { class: "fq-st-sv-bar-note" }),
+      summaryText,
+    );
+    if (payload.student?.status && payload.student.status !== "active") {
+      noteCardBox.append(n("p", "提示：该学员目前非「在读」状态，学员账号登录后不会展示课程与余额数据。", { class: "fq-st-sv-warn" }));
+    }
+    ctrl.append(noteCardBox);
+
+    const grid = n("div", null, { class: "fq-st-sv-grid" });
     for (const [key, label, hint] of MODS) {
       const item = n("div", null, { class: "fq-st-sv-item" });
+      const top = n("div", null, { class: "fq-st-sv-item-top" });
       const lbl = n("div", null, { class: "fq-st-sv-label" });
-      lbl.append(n("b", label), n("small", hint + "（默认" + (defaults[key] ? "显示" : "隐藏") + "）"));
-      const tri = n("div", null, { class: "fq-st-sv-tri", role: "group", "aria-label": label });
+      lbl.append(n("b", label), n("small", hint + "（机构默认" + (defaults[key] ? "显示" : "隐藏") + "）"));
+      const badge = n("span", "", { class: "fq-st-pill" });
+      stateBadges.set(key, badge);
+      top.append(lbl, badge);
+      const tri = n("div", null, { class: "fq-st-sv-tri is-full", role: "group", "aria-label": label });
       const btns = [];
       for (const [val, text] of [[null, "跟随默认"], [true, "显示"], [false, "隐藏"]]) {
         const b = n("button", text, { type: "button" });
@@ -918,37 +1141,39 @@
         tri.append(b);
       }
       triMap.set(key, btns);
-      item.append(lbl, tri);
+      item.append(top, tri);
       grid.append(item);
     }
+    ctrl.append(grid);
+    layout.append(ctrl, stage);
+    page.append(headBar, layout);
     syncButtons();
-    wrap.append(barRow, grid, stage);
-    view.body.replaceChildren(wrap);
     drawPreview();
-
-    view.footer.append(
-      button("恢复全部默认", () => {
-        for (const [k] of MODS) draft[k] = null;
-        syncButtons();
-        drawPreview();
-      }),
-      n("span", null, { class: "fq-st-sp" }),
-      button("取消", () => view.close()),
-      button(
-        "保存设置",
-        async () => {
-          const res = await api("c3/students/" + encodeURIComponent(id) + "/student-view", "PUT", {
-            view_options: draft,
-            version,
-          });
-          version = res?.version ?? version;
-          notice("已保存「" + row.name + "」的学员端显示设置", "success");
-          await view.close();
-        },
-        "primary",
-      ),
-    );
+    return page;
   }
 
-  globalThis.ChannelFqStudent = { render, go, homeData, renderPreview, openDrawer };
+  async function renderPage(host, id, opts = {}) {
+    host.replaceChildren(n("p", "正在载入学生视角…", { class: "fq-st-empty" }));
+    let payload;
+    try {
+      payload = await api("c3/students/" + encodeURIComponent(id) + "/student-view");
+    } catch (e) {
+      host.replaceChildren(n("p", e.message || "载入失败", { class: "fq-st-empty" }));
+      return;
+    }
+    if (!host.isConnected) return;
+    host.replaceChildren(buildStudentViewWorkspace(payload, opts));
+  }
+
+  async function openDrawer(id, row) {
+    if (globalThis.ChannelRebuild?.goStudent) {
+      globalThis.ChannelRebuild.goStudent(id, "student-view");
+      return;
+    }
+    const view = UI.drawer({ title: "学生视角 · " + row.name, subtitle: "控制该学员登录后看到的内容" });
+    view.element.classList.add("fq-st-sv-drawer");
+    await renderPage(view.body, id, { onSaved: () => view.close() });
+  }
+
+  globalThis.ChannelFqStudent = { render, go, homeData, renderPreview, renderPage, openDrawer };
 })();
