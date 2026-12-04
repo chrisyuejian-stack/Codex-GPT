@@ -140,5 +140,13 @@
   - 合并 PR #48 与 PR #49 至 `main@984e83d` 后：`npm run build`、源码 `npm test`（402/402）与打包 `TEST_BUNDLE=1 npm test`（402/402）全部通过；更新 Pages `fengqin-crm-prod`（Deployment `14d395d4-5d9c-4506-b6f6-34eecfc31488`，`status: success`）。
   - 线上只读核对：`tenant.css?v=9714a1260963`、`tenant.js?v=4d73c79c20b2` SHA-256 与 `dist/` 一致；5 个受保护接口未登录均返回 `401`；GraphQL 核对新版备份 Worker `fengqin-backup-prod`（`5f1d5ed1`）`08:45Z`–`09:05Z` 连续 5 次触发均 `status: success, errors: 0`。
 
+## 2026-12-04：主控正式接手、状态同步至 `main@984e83d` 与多角色异步防阻塞协同底座落地（分支 `antigravity/handover-collab-sync`）
 
-
+- **文档与台账收口**：
+  - 承接并包含 PR #50（`5c8a5df`）关于 PR #49 Pages 上线与备份 Worker 连续 cron 核对记录，同时修复 `deployment/cloudflare/README.md` 部署记录表中残留旧段落导致的 Markdown 断表；
+  - 将滞留在 `12-01` 的 `docs/fengqin/项目状态.md` 与 `docs/fengqin/任务板.md` 同步更新至最新 `main@984e83d`（#18/#19 已合入上线、生产 D1 已到 `0036`、`FULL_BACKUP_VERSION=36`）。
+- **多角色分级与防堵塞底座**：
+  - 更新 `AGENTS.md`：确立「主线自闭环（Antigravity 主控 + GPT 后端，零外部等待）+ 异步旁路工单池（Grok 专项审查/边界对抗单测/预研 + 协同同事 Gemini 异地异步日常 QA 与卫生工单）」规则，明确分支前缀（`antigravity/*`、`codex/*`、`grok/*`、`gemini/*`、`claude/*`）与物理文件隔离边界；
+  - 新建 `docs/fengqin/异步工单池.md`（内置一键启动提示词及首批零耦合工单 `GM-01`～`GM-04`、`GK-01`～`GK-03`）、`docs/fengqin/进度_Gemini.md`、`docs/fengqin/进度_Grok.md`。
+- **代码联动盘点备忘（留入主线下一批自闭环处理，不派异步方）**：
+  - 核查发现 `src/server/read-batch.js` 已独立支持 `c3/students/[a-zA-Z0-9_-]+/student-view`，前端 `src/tenant/app.js` 的 `BATCH_PATTERN` 可在下一轮前端改动时顺手对齐；任务 #5 批次 2 中无需 DDL 的 Turnstile 前后端残留亦由「Antigravity + GPT」主线直接闭环。
