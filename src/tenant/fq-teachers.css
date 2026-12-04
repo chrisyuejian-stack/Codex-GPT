@@ -103,7 +103,7 @@ html .fq-tp-hero .fq-tp-link { color: #f0c98f; }
 html .fq-tp-hero .fq-tp-av { background: rgba(255, 255, 255, 0.14); color: #fff; }
 html .fq-tp-hero .fq-tp-pill.is-line { color: #e6def0; border-color: rgba(255, 255, 255, 0.3); }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-tp-les small { margin: 0; }
   html .fq-tp-list-foot { text-align: center; }
   html .fq-tp-week { padding: 4px 10px 10px; }
@@ -216,7 +216,7 @@ html .fq-tp-hint { font-size: 11.5px; color: var(--fq-faint); }
 html .fq-tp-back { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--fq-violet); font-weight: 700; }
 html .fq-tp-bar { display: none; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-tp-page { gap: 14px; }
   html .fq-tp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   html .fq-tp-stat { padding: 12px 14px; }
@@ -289,7 +289,7 @@ html .fq-tp-rrow .ui-button.fq-tp-dots {
 html .fq-tp-rrow .ui-button.fq-tp-dots:hover { background: var(--fq-violet-soft); color: var(--fq-violet-dark); }
 html .fq-tp-rrow .ui-button.fq-tp-dots .ui-icon { width: 16px; height: 16px; }
 html .fq-tp-rfull { grid-column: 1 / -1; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-tp-split { display: block; }
   html .fq-tp-toolbar { flex-wrap: wrap; }
   html .fq-tp-toolbar .fq-tp-w220 { width: 100%; }

@@ -379,6 +379,7 @@ html .fq-se-dl dt:last-of-type, html .fq-se-dl dd:last-of-type { border-bottom: 
 html .fq-se-logo {
   display: inline-grid;
   place-items: center;
+  flex: none;
   width: 56px;
   height: 56px;
   border-radius: 14px;
@@ -527,7 +528,7 @@ html .fq-se-hscroll { display: flex; gap: 6px; overflow-x: auto; padding-bottom:
 html .fq-se-m .fq-se-swr { padding: 12px 14px; }
 html .fq-se-m .fq-se-swg { padding: 12px 14px 2px; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-se { grid-template-columns: 1fr; }
   html .fq-se-nav { display: none; }
   html .fq-se-stats, html .fq-se-groups, html .fq-se-two, html .fq-se-previews, html .fq-se-cats, html .fq-se-roles, html .fq-se-notes { grid-template-columns: 1fr; }
@@ -577,7 +578,7 @@ html .fq-se-back { width: max-content; }
 html .fq-se-mrow { width: 100%; border: 0; border-bottom: 1px solid var(--fq-line-soft); background: none; font: inherit; text-align: left; cursor: pointer; }
 html .fq-se-mcard > .fq-se-mrow:last-child { border-bottom: 0; }
 html .fq-se-sub .fq-se-main { gap: 14px; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-se-sub .fq-se-title h2 { display: none; }
   html .fq-se-absence form { grid-template-columns: 1fr; }
   html .fq-se-log li { grid-template-columns: 30px minmax(0, 1fr); }
@@ -605,7 +606,7 @@ html .fq-se-cat footer { gap: 6px; }
 @media (max-width: 1180px) {
   html .fq-se-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 960px) {
+@media (max-width: 1100px) and (min-width: 901px) {
   html .fq-se { grid-template-columns: 1fr; }
   html .fq-se-nav { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; position: static; }
   html .fq-se-nav-label, html .fq-se-nav-foot { display: none; }
@@ -845,7 +846,7 @@ html .fq-se-pre {
   max-width: 100%;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-se-rule-grid,
   html .fq-se-ai-grid,
   html .fq-se-ai-meters,
@@ -932,6 +933,6 @@ html .fq-se-pv-login .fq-se-pv-bg {
   opacity: 0.72;
 }
 html .fq-se-pv-login > div { position: relative; z-index: 1; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-se-bg-wrap { grid-template-columns: 1fr; gap: 12px; }
 }

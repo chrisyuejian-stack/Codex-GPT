@@ -7,7 +7,7 @@
     V = () => globalThis.ChannelV2,
     P = () => globalThis.ChannelV2People,
     R = () => globalThis.ChannelRebuild;
-  const phone = () => matchMedia("(max-width: 760px)").matches;
+  const phone = () => matchMedia("(max-width: 900px)").matches;
   const chip = (text, tone) => V().chip(text, tone);
   const link = (text, fn) => V().link(text, fn);
   const bjDate = (ms) =>

@@ -11,7 +11,7 @@
     R = () => globalThis.ChannelRebuild,
     P = () => globalThis.ChannelV2People;
   const SVG = "http://www.w3.org/2000/svg";
-  const mq = globalThis.matchMedia?.("(max-width: 760px)");
+  const mq = globalThis.matchMedia?.("(max-width: 900px)");
   const isPhone = () => !!mq?.matches;
   const cls = (...xs) => xs.filter(Boolean).join(" ");
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -381,7 +381,11 @@
       }
       box.append(top, n("div", F.money(pay.total_amount), { class: "fq-tp-num" }), g);
       if (Number(pay.adjustment_amount)) box.append(n("p", "含课酬调整 " + F.money(pay.adjustment_amount), { class: "fq-tp-dark-label" }));
-      if (enabled("teacher_pay")) box.append(link("去财务 · 课酬结算 →", () => (location.hash = "finance-pay"), "fq-tp-dark-link"));
+      const hasFinanceMenu = me.user.roles.some((r) => ["supervisor", "finance"].includes(r));
+      if (enabled("teacher_pay") && hasFinanceMenu)
+        box.append(link("去财务 · 课酬结算 →", () => (location.hash = "finance-pay"), "fq-tp-dark-link"));
+      else if (enabled("teacher_pay"))
+        box.append(n("p", "课酬结算由财务统一核对处理", { class: "fq-tp-dark-label" }));
       return box;
     };
     const weekCard = () => {
@@ -726,7 +730,6 @@
           line.append(course, n("b", F.money(r.rate) + " / " + unit), n("span", spanText(r), { class: "fq-tp-muted fq-tp-span" }));
           const canUpdate = enabled("teacher_pay", "update");
           const canDelete = enabled("teacher_pay", "delete");
-          if (canUpdate) line.append(link("修改", () => financeRecordForm(sink(again), "rates", r)));
           const menuItems = [];
           if (canUpdate) menuItems.push({ label: "修改标准", onSelect: () => financeRecordForm(sink(again), "rates", r) });
           if (canDelete)

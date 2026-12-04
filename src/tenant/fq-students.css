@@ -194,7 +194,7 @@ html .fq-st-flow { display: grid; grid-template-columns: 92px minmax(0, 1fr) 80p
 html .fq-st-flow b { text-align: right; color: var(--fq-text); font-variant-numeric: tabular-nums; }
 
 /* ---------- 手机 ---------- */
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-st-split { display: block; }
   html .fq-st-list { position: static; background: none; border: 0; box-shadow: none; backdrop-filter: none; overflow: visible; }
   html .fq-st-list-head { padding: 0 0 12px; border: 0; }
@@ -276,18 +276,21 @@ html .fq-st-flow b { text-align: right; color: var(--fq-text); font-variant-nume
 html .fq-st-big, html .fq-st-bal b, html .fq-st-pk-left b, html .fq-st-pay-amt, html .fq-st-hero-nums b, html .fq-st-les-d b { font-variant-numeric: lining-nums tabular-nums; }
 html .fq-st-tl-sub { margin-top: 2px; font-size: 12px; color: var(--fq-sub); }
 html .fq-st-stat.is-dark .fq-st-big.is-when { font-family: var(--fq-sans); font-size: 18px; line-height: 1.35; font-weight: 700; margin-top: 8px; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-st-fab { display: flex !important; align-items: center; line-height: 1; padding-top: 0; padding-bottom: 0; }
   html .fq-st-pad-bottom { height: 40px; }
 }
 html .fq-st-profile { overflow: visible; z-index: 3; }
 html .fq-st-profile::before { border-radius: 16px 16px 0 0; }
-html .fq-st-pk { grid-template-columns: minmax(0, 1.2fr) 112px minmax(0, 1.3fr) auto; }
-@media (max-width: 760px) {
+html .fq-st-pk { grid-template-columns: minmax(168px, 1.55fr) 104px minmax(0, 1.15fr) auto; }
+html .fq-st-pk-name strong { flex-wrap: wrap; }
+html .fq-st-pk-name small { white-space: nowrap; }
+@media (max-width: 900px) {
   html .fq-st-sec { margin: 10px 0 2px; flex-wrap: wrap; }
   html .fq-st-pk { grid-template-columns: minmax(0, 1fr) auto; }
+  html .fq-st-pk-name small { white-space: normal; }
 }
-@media (max-width: 760px) { html .fq-st-pad-bottom { height: 84px; } }
+@media (max-width: 900px) { html .fq-st-pad-bottom { height: 84px; } }
 html .fq-st-meter i[data-pct="0"] { width: 0%; }
 html .fq-st-meter i[data-pct="5"] { width: 5%; }
 html .fq-st-meter i[data-pct="10"] { width: 10%; }
@@ -407,7 +410,7 @@ html .fq-st-seg button {
 html .fq-st-seg button small { font-size: 11px; font-weight: 400; color: var(--fq-faint); }
 html .fq-st-seg button.is-on { background: var(--fq-card-solid); color: var(--fq-text); box-shadow: var(--fq-shadow); }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-st-list { position: static; }
   html .fq-st button.fq-st-chip { flex: none; width: auto; padding: 0 14px; height: 34px; font-size: 13px; }
   html .fq-st button.fq-st-row.is-on { background: none; }
@@ -437,7 +440,7 @@ html .fq-st .fq-st-rows > button.fq-st-row:last-child { border-bottom: 0; }
 html .fq-st-search input { padding: 0; box-shadow: none; }
 html .fq-st-card-head { background: none; }
 html .fq-st .fq-st-link { min-height: 0; min-width: 0; height: auto; line-height: inherit; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-st-hero .fq-st-link { font-size: 12px; }
 }
 html .fq-st-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: #ebe4da; }
@@ -454,7 +457,6 @@ html .fq-st-link { flex-shrink: 0; }
 }
 
 /* ---------- 顾问端「学生视角」整体页面与三态开关 ---------- */
-html dialog.fq-st-sv-drawer.ui-sheet { width: min(1180px, 96vw); max-width: none; }
 html .fq-st-sv-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 html .fq-st-sv-head {
   position: static; height: auto; min-height: 0;
@@ -502,7 +504,7 @@ html .fq-st-sv-stage {
   html .fq-st-sv-ctrl { position: static; }
   html .fq-st-sv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-st-sv-page { padding-bottom: 84px; }
   html .fq-st-sv-head { padding: 12px 14px; }
   html .fq-st-sv-grid { grid-template-columns: 1fr; }

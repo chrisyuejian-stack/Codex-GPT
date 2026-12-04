@@ -1265,7 +1265,7 @@ textarea.ui-control {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .ui-c1-drawer .ui-sheet {
     width: 100vw;
   }
@@ -1323,7 +1323,7 @@ textarea.ui-control {
 .ui-table td.ui-number .ui-cell-body {
   justify-content: flex-end;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .ui-table--responsive td.ui-number .ui-cell-body {
     justify-content: space-between;
   }

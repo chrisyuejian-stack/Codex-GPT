@@ -12,7 +12,7 @@
   if (!P()?.studentData) return;
   const D = P().studentData,
     S = D.state;
-  const phone = () => matchMedia("(max-width: 760px)").matches;
+  const phone = () => matchMedia("(max-width: 900px)").matches;
   const isExtConsultant = () => !!me?.user?.roles?.includes("external_consultant");
   const canStudentView = () => !isExtConsultant() && !!(me?.user?.roles || []).some((r) => ["supervisor", "academic", "consultant"].includes(r));
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];

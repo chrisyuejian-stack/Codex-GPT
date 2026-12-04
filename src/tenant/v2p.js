@@ -6,7 +6,7 @@
     F = UI.fmt,
     V = () => globalThis.ChannelV2,
     R = () => globalThis.ChannelRebuild;
-  const phone = () => matchMedia("(max-width: 760px)").matches;
+  const phone = () => matchMedia("(max-width: 900px)").matches;
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const dayLabel = (iso) =>
     iso.slice(5, 10) + " " + WEEK[new Date(iso.slice(0, 10) + "T12:00:00Z").getUTCDay()];

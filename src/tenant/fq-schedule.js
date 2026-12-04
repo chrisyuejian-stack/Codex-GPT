@@ -13,7 +13,7 @@
     CAL = globalThis.ChannelCalendar;
   const SVG = "http://www.w3.org/2000/svg";
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-  const phoneMQ = globalThis.matchMedia?.("(max-width: 760px)");
+  const phoneMQ = globalThis.matchMedia?.("(max-width: 900px)");
   const isPhone = () => !!phoneMQ?.matches;
   // 不占用时间的状态（与 calendar.js knownConflicts 的 excluded 一致）与“请假 / 停课”斜纹。
   const IDLE = ["cancelled", "rescheduled", "teacher_leave"];
@@ -356,7 +356,10 @@
     syncBar(P);
     const phone = isPhone();
     P.root.classList.toggle("is-phone", phone);
-    if (phone) return paintPhone(P);
+    if (phone) {
+      vHead?.sub(weekLabel(snap.weekDate) + " · 第 " + isoWeek(snap.weekDate) + " 周");
+      return paintPhone(P);
+    }
     // 手机布局借走了日期切换，回到电脑布局时放回工具条最前面。
     if (P.bar.nav.parentNode !== P.bar.bar) P.bar.bar.prepend(P.bar.nav);
     vHead?.bar(P.bar.bar);
@@ -909,7 +912,7 @@
       const summary = body.querySelector(":scope > .v-lesson-summary");
       if (summary) summary.classList.add("fq-sc-dr-sec", "fq-sc-summary");
     }
-    const foot = dlg.querySelector(".ui-sheet-foot");
+    const foot = dlg.querySelector(".ui-sheet-footer");
     if (foot) {
       const moreBtn = foot.querySelector('.ui-menu-holder > button[aria-haspopup="menu"]');
       if (moreBtn) {
@@ -934,8 +937,13 @@
     if (!row.id && row.start_at && !dlg.querySelector(".fq-sc-form-sub")) {
       const d = dayOf(row.start_at),
         t = String(row.start_at).slice(11, 16);
-      const head = dlg.querySelector(".ui-sheet-head > div");
-      if (head && d && t) head.append(n("p", "已填入 " + d.slice(5) + " " + wd(d) + " " + t + "，可随时修改", { class: "fq-sc-form-sub" }));
+      const head = dlg.querySelector(".ui-sheet-header");
+      const titleEl = head?.querySelector(".ui-sheet-title");
+      if (head && titleEl && d && t) {
+        const wrap = n("div", null, { class: "fq-sc-head-stack" });
+        titleEl.before(wrap);
+        wrap.append(titleEl, n("p", "已填入 " + d.slice(5) + " " + wd(d) + " " + t + "，可随时修改", { class: "fq-sc-form-sub" }));
+      }
     }
     const holderOf = (name) => {
       const ctrl = form.elements[name];

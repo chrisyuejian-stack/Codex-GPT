@@ -165,3 +165,28 @@
   - `npm run build` ✅、`npm run test:migrations:preflight`（36 份迁移，`foreignKeys: 0`，`integrity: "ok"`）✅；
   - 源码态单测 `402/402` ✅、`TEST_BUNDLE=1` 打包态单测 `402/402` ✅（0 失败，0 跳过）；
   - `TEST_BUNDLE=1` Playwright 双端（Desktop `1280×800` + Mobile `390×844`）`auth-and-pwa.spec.mjs` + `student-view-and-ext-consultant.spec.mjs`：**8/8 通过（1.1m）** ✅。
+
+## 2026-12-04：全站一/二级页面与各级抽屉联合深度审阅及统一美化改造（任务 #22，分支 `antigravity/ui-polish-unified`）
+
+- **审阅基线**：结合 Antigravity 无头 Chrome 多视口实测（34 项场景）与 Grok 独立源码审查（PR #53 `docs/fengqin/ui-ux-review-2026-12-04.md`），经用户确认全部推荐方案（A1 恢复财务「报表」第 6 页签、B1 统一移动端断点至 `900px`、全站抽屉统一枫琴纸色体系）。
+- **核心改动**：
+  1. **P0 缺陷清零**：
+     - `src/tenant/fq-finance.js` / `fq-finance.css`：将「查看明细 →」移入 KPI 卡脚 `.fq-fin-ft` 根治「确认收入」4 行竖排断字，并在导航中恢复第 6 页签「报表」（`finance-reports`）；
+     - `src/tenant/fq-schedule.js` / `fq-schedule.css`：全量修正 `.ui-sheet-head` / `.ui-sheet-foot` 误写为 `.ui-sheet-header` / `.ui-sheet-footer`（恢复课程详情抽屉左色条、实底底栏、紧凑 `⋯` 按钮与新建课程预填副标题），并在手机端 `paint(P)` 同步设置 `vHead.sub` 防止旧页副标题残留；
+     - `src/tenant/fq-teachers.js`：「去财务 · 课酬结算 →」按 `supervisor || finance` 角色守卫，移除课酬标准行内重复「修改」链接；
+     - `src/tenant/app.js`：`changePassword()` 抽屉态去掉重复 `<h2>`；`moveTabInk()` 增加 `requestAnimationFrame` + `ResizeObserver` 校准（兼容无 rAF 单测环境）；手机底栏「更多」始终内置当前账号卡（修改密码/登录设备/退出登录），无多余分组角色（如外部顾问）切换为「账号」入口；
+     - `src/tenant/fq-settings.css` / `fq-settings.js`：`.fq-se-logo` 加 `flex: none` 防压扁，修复 `@media (max-width: 960px)` 覆写移动端单列布局的问题并监听 `900px` 断点变化重绘；
+     - `src/tenant/fq-leads.js` / `fq-leads.css`：修正「本月还没有新线索」与 KPI 数值矛盾文案，清理未使用的静态原型样式并补齐手机端搜索框独占一行；
+     - `src/tenant/v2.css` / `fq-students.css`：修正 `.v-pay-drawer` 死选择器 `.ui-overlay-body/footer` → `.ui-sheet-body/footer`，删除 `.v-bell` 与 `dialog.fq-st-sv-drawer.ui-sheet` 死规则，并拓宽桌面端学员课时包第一列防换行拥挤。
+  2. **响应式断点统一（`760px` → `900px`）与窄桌面适配（`901–1100px`）**：
+     - 全站 22 个 CSS/JS 文件统一移动壳层、底栏、日课表与列表切换断点至 `900px`（`768×1024` 竖屏 iPad 自动进入清爽宽屏移动壳层）；
+     - `901–1100px` 横屏平板/窄桌面收窄 `--ui-sidebar: 200px`、眉题入文档流、4/5 列 KPI 折 2 列、看板横向可滚。
+  3. **全局顶栏与全站抽屉视觉统一**：
+     - `src/ui/components.js`：弹层打开自动锁背景滚动（`html.ui-scroll-lock`），嵌套抽屉自动标记 `.is-stacked-under` / `.is-stacked-top` 实现底层左移景深与防遮罩叠加过暗；
+     - `src/tenant/v2.css` / `fq.css` / `v2f.js` / `fq-backup.js`：锁定桌面顶栏 `78px` 防切换抖动、弱化全局 `新建 +` 为浅色次按钮（修复 `+` 图标色值）并隐藏手机端 FAB 重复 `+`；统一所有抽屉为枫琴纸色底 + 桌面 3px 品牌渐变顶条 + `#fffdf9` 实底头尾 + S(`440px`)/M(`560px`)/L(`820px`) 三档宽度（确认收入明细与全量恢复升至 L 档）+ 粘性表单底栏对称留白与底部安全区；`confirmDialog` 手机端恢复居中弹窗。
+- **门禁与截图复核（Node `v22.23.5` + Google Chrome）**：
+  - `npm run build` ✅（SW `05e0c097d32a`）；
+  - 全量单测源码态 `402/402` ✅、`TEST_BUNDLE=1` 打包态 `402/402` ✅（0 失败，0 跳过）；
+  - `TEST_BUNDLE=1` Playwright 双端（Desktop + Mobile）5 个回归套件（`ui-audit-and-hover`、`redesign-pages`、`finance-earned-details`、`student-view-and-ext-consultant`、`usability-audit`）：**24/24 通过（3.5m）** ✅；
+  - 重跑多视口截图巡检脚本并逐张核对财务概览、编辑学员抽屉、确认收入 L 档抽屉、竖屏 iPad 课表、手机设置、手机更多账号卡与登记缴费抽屉，全部视觉问题已闭环。
+

@@ -18,8 +18,13 @@
     R = () => globalThis.ChannelRebuild,
     P = () => globalThis.ChannelV2People;
   const SVG = "http://www.w3.org/2000/svg";
-  const phone = globalThis.matchMedia?.("(max-width: 760px)");
+  const phone = globalThis.matchMedia?.("(max-width: 900px)");
   const isPhone = () => !!phone?.matches;
+  let lastPageArgs = null;
+  phone?.addEventListener?.("change", () => {
+    if (lastPageArgs && lastPageArgs.c?.isConnected && lastPageArgs.c.classList.contains("fq-se-host"))
+      void page(lastPageArgs.c, lastPageArgs.key, lastPageArgs.sub);
+  });
   const sup = () => !!me?.user?.roles?.includes("supervisor");
   const ROLE_NAME = { supervisor: "机构主管", consultant: "顾问", academic: "教务", finance: "财务", external_consultant: "外部顾问" };
   const roleName = () => ROLE_NAME[me.user.roles.find((r) => ROLE_NAME[r])] || "";
@@ -170,6 +175,7 @@
   const scrollTo = (node) => node?.scrollIntoView?.({ behavior: "smooth", block: "start" });
 
   async function page(c, key, sub) {
+    lastPageArgs = { c, key, sub };
     c.classList.add("fq-se-host");
     const s = sec(key);
     lastSub = "";

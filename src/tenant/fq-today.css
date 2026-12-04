@@ -632,7 +632,7 @@ html .fq-drawer-pay .v-pay-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 1100px) {
   html .fq-today .fq-today-side { max-width: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-today .fq-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   html .fq-today .fq-stat { padding: 12px 14px; }
   html .fq-today .fq-num { font-size: 34px; }

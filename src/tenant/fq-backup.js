@@ -339,7 +339,7 @@
   // ---------- 从备份恢复 ----------
   function restoreDialog(latest) {
     const view = UI.overlay({ title: "从备份恢复", kind: "drawer" });
-    view.element.classList.add("fq-backup-dialog");
+    view.element.classList.add("fq-backup-dialog", "ui-drawer--lg");
     const showPick = () => {
       const form = n("form", null, { class: "fq-backup fq-bk-form" });
       const file = UI.field({ label: "备份文件（.fqbackup）", name: "backup_file", type: "file" }),
