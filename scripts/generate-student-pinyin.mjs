@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import vm from "node:vm";
 
-const vendor = new URL("../src/console/vendor/pinyin-pro.js", import.meta.url);
+const vendor = new URL("./vendor/pinyin-pro.js", import.meta.url);
 const runtime = vm.createContext({});
 vm.runInContext(readFileSync(vendor, "utf8"), runtime);
 const decoder = new TextDecoder("gb18030");
@@ -21,7 +21,7 @@ for (const char of chars) {
     .map((part) => part.replaceAll("ü","v")).filter((part) => part !== main && /^[a-z]+$/.test(part)))].slice(0,2);
   if (others.length) variants.push(char+" "+others.join(" "));
 }
-const license = readFileSync(new URL("../src/console/vendor/pinyin-pro.LICENSE",import.meta.url),"utf8");
+const license = readFileSync(new URL("./vendor/pinyin-pro.LICENSE",import.meta.url),"utf8");
 writeFileSync(new URL("../src/server/student-pinyin-data.js",import.meta.url),
   "/* Generated from the vendored pinyin-pro dictionary.\n"+license+"*/\n"+
   "export const PINYIN_PRIMARY = `"+[...primary].sort().map(([part,letters])=>part+" "+letters).join("\n")+"`;\n"+

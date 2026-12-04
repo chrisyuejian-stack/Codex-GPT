@@ -919,8 +919,6 @@ async function dispatch(req, env, url) {
     }
     return serve(env, req, "/tenant.html", {
       __BASE__: "/",
-      __TURNSTILE_MODE__: "off",
-      __SITEKEY__: "",
     });
   }
   if (url.pathname === "/api/setup") return setupApi(req, env);

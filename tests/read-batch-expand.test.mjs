@@ -48,9 +48,9 @@ test("read-batch 扩充：新加入的只读路径批量与单独请求一致、
       "teacher/today",
       "lessons/" + lessonId + "/review",
       "students/" + s.students[0] + "/fixed-rules",
+      "c3/students/" + s.students[0] + "/student-view",
     ];
-    validateReadPaths(paths.slice(0, 12));
-    validateReadPaths(paths.slice(12));
+    for (let i = 0; i < paths.length; i += 12) validateReadPaths(paths.slice(i, i + 12));
     const tokens = [
       ["supervisor", s.token],
       ["academic", (await accountToken(s, ["academic"])).token],
@@ -89,16 +89,13 @@ test("read-batch 扩充：新加入的只读路径批量与单独请求一致、
   }
 });
 
-test("read-batch 白名单：精确校验前端名单及本轮后端先行的确认收入路径", async () => {
+test("read-batch 白名单：精确校验前后端精确名单与动态正则完全一致", async () => {
   const { readFile } = await import("node:fs/promises");
   const app = await readFile("src/tenant/app.js", "utf8");
   const server = await readFile("src/server/read-batch.js", "utf8");
   const fe = new Function(app.slice(app.indexOf("const BATCH_EXACT"), app.indexOf("let batchOff")) + ";return {BATCH_EXACT,BATCH_PATTERN};")();
   const be = new Function(server.slice(server.indexOf("const exact"), server.indexOf("export function")) + ";return {exact,patterns};")();
-  // Backend-only rollout: do not edit the frontend owner's directory. This exact,
-  // named addition also works once Antigravity adds it to BATCH_EXACT; no other drift is allowed.
-  const expected = new Set([...fe.BATCH_EXACT, "c3/report/earned"]);
-  assert.deepEqual([...expected].sort(), [...be.exact].sort());
+  assert.deepEqual([...fe.BATCH_EXACT].sort(), [...be.exact].sort());
   assert.equal(fe.BATCH_PATTERN.source, be.patterns.source);
 });
 

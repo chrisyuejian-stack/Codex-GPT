@@ -150,3 +150,18 @@
   - 新建 `docs/fengqin/异步工单池.md`（内置一键启动提示词及首批零耦合工单 `GM-01`～`GM-04`、`GK-01`～`GK-03`）、`docs/fengqin/进度_Gemini.md`、`docs/fengqin/进度_Grok.md`。
 - **代码联动盘点备忘（留入主线下一批自闭环处理，不派异步方）**：
   - 核查发现 `src/server/read-batch.js` 已独立支持 `c3/students/[a-zA-Z0-9_-]+/student-view`，前端 `src/tenant/app.js` 的 `BATCH_PATTERN` 可在下一轮前端改动时顺手对齐；任务 #5 批次 2 中无需 DDL 的 Turnstile 前后端残留亦由「Antigravity + GPT」主线直接闭环。
+
+## 2026-12-04：主线遗留尾巴一次性闭环（任务 #21，分支 `antigravity/mainline-tail-cleanup`）
+
+- **前后端 `read-batch` 白名单完全对齐**：
+  - `src/tenant/app.js`：`BATCH_PATTERN` 补入 `c3/students/[a-zA-Z0-9_-]+/student-view`；
+  - `src/server/read-batch.js`：将过渡期独立的 `studentViewPattern` 正式收拢入 `patterns`，使前后端 `BATCH_EXACT` 与 `BATCH_PATTERN` 恢复 100% 镜像一致；
+  - `tests/read-batch-expand.test.mjs`：将该动态路径加入三角色（`supervisor`/`academic` 200、`finance` 403）批量与单发一致性及零额外写入回归，移除过渡期 `expected` 豁免。
+- **任务 #5 批次 2（GPT 审查确认移交项 `1.1` / `1.2` / `1.7` / `4.5`）清理**：
+  - `1.1` & `1.2`：移除 `src/tenant/index.html` 中废弃的 `meta[name="turnstile-mode"]`、`meta[name="turnstile-key"]`，同步移除 `src/server/worker.js` 中 `/tenant.html` 的 `__TURNSTILE_MODE__`、`__SITEKEY__` 替换死字段，并在 `tests/single-tenant.test.mjs` 增加 `/login` HTML 不含 Turnstile 标签与未替换占位符的回归断言；
+  - `1.7`：更新 `scripts/e2e/remote-public.mjs`，改为无条件断言 `turnstileMetaCount === 0` 与 `externalScripts` 为空，并修复原 URL 校验正则仅接受 `/slug/login` 而误拒单机构根路径 `/login`（`https://edu.fantasmearts.com/login`）的问题；
+  - `4.5`：将仅离线拼音生成使用的 `src/console/vendor/pinyin-pro.{js,LICENSE}` 迁至 `scripts/vendor/`，彻底删除多租户遗留空壳目录 `src/console/`；更新 `scripts/generate-student-pinyin.mjs`（实测重新生成 `student-pinyin-data.js` 零字节差异）与 `tests/security.test.mjs` 前端静态扫描目录（扩充覆盖 `src/tenant`、`src/ui`、`src/shared`）。
+- **门禁结果（Node `v22.23.5` + Google Chrome）**：
+  - `npm run build` ✅、`npm run test:migrations:preflight`（36 份迁移，`foreignKeys: 0`，`integrity: "ok"`）✅；
+  - 源码态单测 `402/402` ✅、`TEST_BUNDLE=1` 打包态单测 `402/402` ✅（0 失败，0 跳过）；
+  - `TEST_BUNDLE=1` Playwright 双端（Desktop `1280×800` + Mobile `390×844`）`auth-and-pwa.spec.mjs` + `student-view-and-ext-consultant.spec.mjs`：**8/8 通过（1.1m）** ✅。

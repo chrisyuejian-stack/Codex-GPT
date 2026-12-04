@@ -398,6 +398,12 @@ test("单机构：登录手机号20次/IP100次基础限流，无人机验证或
         .get("content-security-policy")
         .includes("challenges.cloudflare.com"),
     );
+    const loginHtml = page.text;
+    assert.ok(
+      !loginHtml.includes("turnstile-") &&
+        !loginHtml.includes("__TURNSTILE_MODE__") &&
+        !loginHtml.includes("__SITEKEY__"),
+    );
     assert.equal(
       (await f.directRequest("https://other.test/api/setup")).status,
       404,
