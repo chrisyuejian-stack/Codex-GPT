@@ -552,7 +552,7 @@ test("SQL集中在repo，前端源码无HTML注入汇",async()=>{
         name,
       );
     }
-  for (const dir of ["src/tenant", "src/console"])
+  for (const dir of ["src/tenant", "src/ui", "src/shared"])
     for (const name of (await readdir(dir)).filter((n) =>
       /\.(js|html|css)$/.test(n),
     )) {

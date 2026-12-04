@@ -51,13 +51,12 @@ const exact = new Set([
 // 带 ID 的只读路径：ID 只接受服务器生成的格式（小写前缀_24 位十六进制）。
 const ID = "[a-z]+_[a-f0-9]{24}";
 const patterns = new RegExp(
-  "^(?:c2\\/students\\/[a-zA-Z0-9_-]+(?:\\/history)?|data\\/students\\/[a-zA-Z0-9_-]+|lessons\\/" +
+  "^(?:c2\\/students\\/[a-zA-Z0-9_-]+(?:\\/history)?|c3\\/students\\/[a-zA-Z0-9_-]+\\/student-view|data\\/students\\/[a-zA-Z0-9_-]+|lessons\\/" +
     ID +
     "\\/review|students\\/" +
     ID +
     "\\/fixed-rules)$",
 );
-const studentViewPattern = /^c3\/students\/[a-zA-Z0-9_-]+\/student-view$/;
 export function validateReadPaths(value) {
   if (!Array.isArray(value) || !value.length || value.length > 12)
     fail(400, "批量读取须包含 1–12 条路径");
@@ -65,7 +64,7 @@ export function validateReadPaths(value) {
     if (typeof path !== "string" || path.length > 2048 || /[\\#\s]/.test(path))
       fail(400, "无效读取路径");
     const pathname = path.split("?")[0];
-    if (!exact.has(pathname) && !patterns.test(pathname) && !studentViewPattern.test(pathname))
+    if (!exact.has(pathname) && !patterns.test(pathname))
       fail(400, "路径不在只读白名单内");
   }
   return value;

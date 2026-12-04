@@ -6,10 +6,10 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-if(!process.env.CRM_TEST_LOGIN_URL) throw Error('请显式设置 CRM_TEST_LOGIN_URL 为已授权的独立测试机构登录页');
+if(!process.env.CRM_TEST_LOGIN_URL) throw Error('请显式设置 CRM_TEST_LOGIN_URL 为已授权的登录页（如 https://edu.fantasmearts.com/login）');
 const target=new URL(process.env.CRM_TEST_LOGIN_URL);
-if(target.protocol!=='https:'||!/^\/[a-z0-9-]{3,40}\/login$/.test(target.pathname)||target.username||target.password||target.search||target.hash)
-  throw Error('需要不带凭据、查询或片段的 HTTPS 机构登录页：/机构路径/login');
+if(target.protocol!=='https:'||!/^(?:\/[a-z0-9-]{3,40})?\/login$/.test(target.pathname)||target.username||target.password||target.search||target.hash)
+  throw Error('需要不带凭据、查询或片段的 HTTPS 登录页：/login');
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=path.resolve(root,process.env.REMOTE_REPORT_DIR||'work/remote-public');
 await mkdir(out,{recursive:true});
@@ -34,7 +34,7 @@ try {
       await expect(p.getByRole('button',{name:'登录',exact:true})).toBeVisible({timeout:20000});
       await expect(p.getByLabel('手机号',{exact:true})).toBeVisible();
       await expect(p.getByLabel('密码',{exact:true})).toBeVisible();
-      const turnstile=await p.locator('meta[name="turnstile-mode"]').getAttribute('content');
+      const turnstileMetaCount=await p.locator('meta[name^="turnstile-"]').count();
       const externalScripts=await p.locator('script[src]').evaluateAll(nodes=>nodes.map(x=>x.src).filter(x=>new URL(x).origin!==location.origin));
       const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
       await p.screenshot({path:path.join(out,name+'-login.png'),fullPage:true});
@@ -47,8 +47,9 @@ try {
       }
       expect(errors).toEqual([]);expect(failures).toEqual([]);expect(overflow).toBe(false);
       expect(methods.filter(x=>!['GET','HEAD'].includes(x.method))).toEqual([]);
-      if(turnstile==='off')expect(externalScripts).toEqual([]);
-      report.views.push({name,status:response.status(),turnstile,externalScripts,overflow,errors,failures,resources,writeRequests:[]});
+      expect(turnstileMetaCount).toBe(0);
+      expect(externalScripts).toEqual([]);
+      report.views.push({name,status:response.status(),turnstileMetaCount,externalScripts,overflow,errors,failures,resources,writeRequests:[]});
     }finally{await context.close();}
   }
   report.status='passed';

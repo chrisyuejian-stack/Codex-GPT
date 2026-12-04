@@ -447,7 +447,7 @@ const BATCH_EXACT = new Set([
 ]);
 const BATCH_ID = "[a-z]+_[a-f0-9]{24}",
   BATCH_PATTERN = new RegExp(
-    "^(?:c2\\/students\\/[a-zA-Z0-9_-]+(?:\\/history)?|data\\/students\\/[a-zA-Z0-9_-]+|lessons\\/" + BATCH_ID + "\\/review|students\\/" + BATCH_ID + "\\/fixed-rules)$",
+    "^(?:c2\\/students\\/[a-zA-Z0-9_-]+(?:\\/history)?|c3\\/students\\/[a-zA-Z0-9_-]+\\/student-view|data\\/students\\/[a-zA-Z0-9_-]+|lessons\\/" + BATCH_ID + "\\/review|students\\/" + BATCH_ID + "\\/fixed-rules)$",
   );
 const batchable = (path) => {
   const name = path.split("?")[0];
