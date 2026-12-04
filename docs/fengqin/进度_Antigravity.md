@@ -189,4 +189,7 @@
   - 全量单测源码态 `402/402` ✅、`TEST_BUNDLE=1` 打包态 `402/402` ✅（0 失败，0 跳过）；
   - `TEST_BUNDLE=1` Playwright 双端（Desktop + Mobile）5 个回归套件（`ui-audit-and-hover`、`redesign-pages`、`finance-earned-details`、`student-view-and-ext-consultant`、`usability-audit`）：**24/24 通过（3.5m）** ✅；
   - 重跑多视口截图巡检脚本并逐张核对财务概览、编辑学员抽屉、确认收入 L 档抽屉、竖屏 iPad 课表、手机设置、手机更多账号卡与登记缴费抽屉，全部视觉问题已闭环。
+- **合并与自动部署上线（PR #54、PR #55）**：
+  - PR #54 合入 `main@4046e11`，并新增 `.github/workflows/deploy-pages.yml`（PR #55，合入 `main@44e347b`），以后合入 `main`（非纯文档变更）即自动构建并部署 Cloudflare Pages；
+  - GitHub Actions Run `47358783407`（33s）完成 Pages `fengqin-crm-prod` 部署（Deployment `ba1e8856-6ebf-409f-b2ac-8644a083a9d6`，D1 保持 `0036`）；线上只读核对 `/api/setup` → `{"initialized":true}`、`/login` 静态资源 `tenant.css?v=f905ba0752cb` & `tenant.js?v=1471fde9a78b` 一致、5 个受保护接口未登录均返回 `401`。
 
