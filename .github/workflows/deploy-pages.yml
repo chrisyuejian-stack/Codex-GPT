@@ -1,0 +1,76 @@
+name: Deploy Cloudflare Pages (fengqin-crm-prod)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+
+concurrency:
+  group: deploy-fengqin-crm-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build production bundle
+        run: |
+          npm run build
+          node deployment/cloudflare/make-bundle.mjs dist /tmp/fq-bundle
+
+      - name: Deploy to Cloudflare Pages (fengqin-crm-prod)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret" >&2
+            exit 1
+          fi
+          RESP=$(curl -sS -w "\n%{http_code}" -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/fengqin-crm-prod/deployments" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            --form-string "manifest={}" \
+            --form-string "branch=main" \
+            -F "_worker.js=@/tmp/fq-bundle/_worker.js;type=application/javascript+module" \
+            -F "_routes.json=@/tmp/fq-bundle/_routes.json;type=application/json")
+          CODE=$(printf '%s' "$RESP" | tail -n 1)
+          BODY=$(printf '%s' "$RESP" | sed '$d')
+          echo "HTTP $CODE"
+          printf '%s\n' "$BODY" | jq '{success, errors, id: .result.id, url: .result.url, stage: .result.latest_stage}'
+          if [ "$CODE" != "200" ] || [ "$(printf '%s' "$BODY" | jq -r '.success')" != "true" ]; then
+            exit 1
+          fi
+
+      - name: Post-deploy read-only verification
+        run: |
+          set -euo pipefail
+          sleep 8
+          SETUP=$(curl -fsS https://edu.fantasmearts.com/api/setup)
+          echo "GET /api/setup -> $SETUP"
+          echo "$SETUP" | grep -q '"initialized":true'
+          LOCAL_CSS=$(grep -oE 'tenant\.css\?v=[0-9a-f]+' dist/tenant.html | head -n 1)
+          LOCAL_JS=$(grep -oE 'tenant\.js\?v=[0-9a-f]+' dist/tenant.html | head -n 1)
+          LIVE_HTML=$(curl -fsS https://edu.fantasmearts.com/login)
+          echo "Expected assets: $LOCAL_CSS | $LOCAL_JS"
+          printf '%s' "$LIVE_HTML" | grep -q "$LOCAL_CSS"
+          printf '%s' "$LIVE_HTML" | grep -q "$LOCAL_JS"
+          for p in /api/tools/leads /api/c2/students /api/teacher/today /api/settings/institution /api/c3/report/earned; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://edu.fantasmearts.com${p}")
+            echo "GET ${p} (anon) -> ${STATUS}"
+            test "$STATUS" = "401"
+          done
+          echo "All post-deploy checks passed."
