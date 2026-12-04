@@ -818,6 +818,7 @@
       title: mm + " · 确认收入明细",
       subtitle: "逐笔追溯至具体课程、学员与非学费其他收入",
     });
+    d.element.classList.add("ui-drawer--lg");
     d.body.append(n("p", "正在加载当月确认收入明细…", { class: "v-muted" }));
     const exp = exportBtn("report", "&scope=occurred");
     if (exp) d.footer.append(exp);

@@ -16,7 +16,7 @@
   const settings = () => me.policy?.settings || {};
   const canFeedback = () => typeof yxFeedbackPage === "function" && me.policy?.modules?.feedback !== false;
   const selfCheckin = () => settings().teacher_self_checkin === true && enabled("attendance", "submit");
-  const phone = globalThis.matchMedia?.("(max-width: 760px)");
+  const phone = globalThis.matchMedia?.("(max-width: 900px)");
   const isPhone = () => !!phone?.matches;
 
   // ---------- 小工具 ----------

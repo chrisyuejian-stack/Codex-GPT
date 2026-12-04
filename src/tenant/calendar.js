@@ -194,7 +194,7 @@
       edgeTimer = 0,
       raf = 0,
       lastSwitch = 0;
-    const mobile = matchMedia("(max-width: 760px)"),
+    const mobile = matchMedia("(max-width: 900px)"),
       cleanup = [];
     let legendNames = [];
     const canMove = enabled("lessons", "update") && enabled("lessons", "read");

@@ -450,7 +450,7 @@ html .fq-login .yx-login-note {
   font-size: 13px;
   color: var(--fq-sub);
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .v-head {
     min-height: 0;
     padding-top: 14px;
@@ -523,7 +523,7 @@ html .fq-offline-bar.is-online {
 }
 
 /* 手机：顶部彩带跟随页面滚动（固定在屏幕顶上时会和页面头部分开）。 */
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html body.ui-root::before {
     position: absolute;
   }
@@ -669,4 +669,282 @@ html :is(.fq-se-btn, .fq-st-btn, .fq-tp-btn, .fq-ld-btn, .fq-tc-btn, .fq-sc-btn,
     transform: none;
   }
 }
+
+/* ---------- 2026-12-04 联合 UI 审阅统一规范（壳层 / 抽屉 / 断点 / 细节精修） ---------- */
+
+/* 1. 背景滚动锁定（抽屉/弹窗打开时阻止底层穿透） */
+html.ui-scroll-lock,
+html.ui-scroll-lock body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* 2. 桌面顶栏稳态高度 + 全局「新建 +」降级为次按钮（将唯一深紫实心主按钮权留给页内核心动作） */
+@media (min-width: 901px) {
+  html .v-head {
+    min-height: 78px;
+    height: 78px;
+    padding-top: 12px;
+    padding-bottom: 0;
+    box-sizing: border-box;
+  }
+  html .v-head-tabs {
+    align-self: stretch;
+    align-items: center;
+  }
+}
+html .v-head .v-create > .ui-button .ui-button-face {
+  background: var(--fq-card-solid);
+  border-color: var(--fq-line);
+  color: var(--fq-ink);
+  box-shadow: 0 1px 2px rgba(42, 31, 62, 0.05);
+}
+html .v-head .v-create > .ui-button.ui-button--primary svg {
+  color: var(--fq-ink);
+}
+@media (hover: hover) {
+  html .v-head .v-create > .ui-button:hover .ui-button-face {
+    background: var(--fq-violet-soft);
+    border-color: var(--fq-violet);
+    color: var(--fq-violet-dark);
+  }
+  html .v-head .v-create > .ui-button.ui-button--primary:hover svg {
+    color: var(--fq-violet-dark);
+  }
+}
+/* 手机/竖屏平板：已有右下角悬浮 FAB 的页面隐藏顶栏重复 + 按钮 */
+@media (max-width: 900px) {
+  html .v-frame:is([data-route^="schedule"], [data-route="students"]) .v-head .v-create {
+    display: none;
+  }
+}
+
+/* 3. 窄桌面 / 横屏平板（901–1100px）：真正收窄侧栏至 200px，眉题入文档流不重叠，4/5 列 KPI 折 2 列 */
+@media (max-width: 1100px) and (min-width: 901px) {
+  html .ui-root,
+  html .v-frame {
+    --ui-sidebar: 200px;
+  }
+  html .v-head {
+    height: auto;
+    min-height: 70px;
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+  html .v-head-title {
+    flex-wrap: wrap;
+  }
+  html .v-head-title::before {
+    position: static;
+    display: block;
+    flex-basis: 100%;
+    margin-bottom: 2px;
+  }
+  html .fq-today .fq-stats,
+  html .fq-sc-stats,
+  html .fq-ld-stats,
+  html .fq-finance .fq-fin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html .fq-finance .fq-fin-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html .fq-sc-board {
+    grid-template-columns: repeat(7, minmax(140px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  html .fq-ld-board {
+    grid-template-columns: repeat(3, minmax(180px, 1fr)) 200px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+}
+
+/* 4. 全站抽屉与弹窗统一枫琴纸色体系 + S/M/L 三档宽度 + 二级嵌套景深 */
+html dialog.ui-overlay--drawer .ui-sheet {
+  background: var(--fq-paper);
+  overflow: hidden;
+}
+html dialog.ui-overlay--drawer .ui-sheet-header {
+  background: var(--fq-card-solid);
+  border-bottom: 1px solid var(--fq-line-soft);
+}
+html dialog.ui-overlay--drawer .ui-sheet-footer {
+  background: var(--fq-card-solid);
+  border-top: 1px solid var(--fq-line-soft);
+}
+html dialog.ui-overlay--drawer .v-form-foot {
+  margin-left: -24px;
+  margin-right: -24px;
+  padding: 12px 24px;
+  background: var(--fq-card-solid);
+  border-top-color: var(--fq-line-soft);
+}
+@media (max-width: 900px) {
+  html dialog.ui-overlay--drawer .v-form-foot {
+    margin-left: -16px;
+    margin-right: -16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (min-width: 901px) {
+  html dialog.ui-overlay--drawer .ui-sheet::before {
+    content: "";
+    display: block;
+    height: 3px;
+    background: var(--fq-ribbon);
+    flex: none;
+  }
+  html dialog.ui-overlay--drawer.ui-drawer--sm .ui-sheet {
+    width: min(440px, 100vw);
+  }
+  html dialog.ui-overlay--drawer.ui-drawer--lg .ui-sheet {
+    width: min(820px, 92vw);
+  }
+  /* 二级嵌套抽屉：底层向左微移露边 + 顶层遮罩降暗防叠加过黑 */
+  html dialog.ui-overlay--drawer.is-open.is-stacked-under .ui-sheet {
+    transform: translateX(-36px) scale(0.985);
+    filter: brightness(0.96);
+  }
+}
+html dialog.ui-overlay--drawer.is-stacked-top .ui-overlay-mask {
+  background: rgba(30, 26, 38, 0.16);
+}
+@media (max-width: 900px) {
+  html dialog.ui-overlay--drawer.is-open.is-stacked-under .ui-sheet {
+    transform: translateY(-10px) scale(0.965);
+    filter: brightness(0.94);
+  }
+}
+html dialog.ui-overlay--modal .ui-sheet {
+  background: var(--fq-card-solid);
+  border: 1px solid var(--fq-line);
+  overflow: hidden;
+}
+html dialog.ui-overlay--modal .ui-sheet-header {
+  border-bottom-color: var(--fq-line-soft);
+}
+html dialog.ui-overlay--modal .ui-sheet-footer {
+  border-top-color: var(--fq-line-soft);
+}
+/* 抽屉内分组卡与提示卡统一在纸色底上呈暖白实卡 */
+html dialog.ui-overlay--drawer :is(.v-fgroup, .v-fadv, .v-pay-group, .fq-ld-card, .fq-tp-card) {
+  background: var(--fq-card-solid);
+}
+html dialog.ui-overlay--drawer .v-pay-group {
+  padding: 14px 16px;
+  border: 1px solid var(--fq-line);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+
+/* 5. 手机端「更多 / 我的账号」抽屉账号卡样式 */
+html .v-more-sheet .ui-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+}
+html .v-more-acct {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--fq-card-solid);
+  border: 1px solid var(--fq-line);
+  box-shadow: var(--fq-shadow);
+}
+html .v-more-acct-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+html .v-more-acct-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+html .v-more-acct-who strong {
+  font-size: 15px;
+  color: var(--fq-text);
+}
+html .v-more-acct-who small {
+  font-size: 12px;
+  color: var(--fq-sub);
+}
+html .v-more-acct-acts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+html .v-more-acct-acts .ui-button,
+html .v-more-acct-acts .ui-button .ui-button-face {
+  width: 100%;
+  justify-content: center;
+}
+
+/* 6. 财务二级页统一月份胶囊视觉 + 手机 3 张 KPI 卡首卡通栏不落单 */
+html .fq-finance .ui-month-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--fq-card-solid);
+  border: 1px solid var(--fq-line);
+  box-shadow: var(--fq-shadow);
+}
+html .fq-finance .ui-month-picker .ui-button .ui-button-face {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  min-height: 32px;
+  padding: 0 10px;
+}
+html .fq-finance .ui-month-picker .ui-control {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 700;
+  text-align: center;
+}
+@media (max-width: 900px) {
+  html .fq-finance .v-kpis > .v-kpi:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 7. 「今天」页桌面课程卡点名按钮与状态同排右对齐 */
+@media (min-width: 901px) {
+  html .fq-today .fq-lc {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  html .fq-today .fq-lc-who {
+    flex: 1 1 auto;
+  }
+  html .fq-today .fq-lc > .fq-pill,
+  html .fq-today .fq-lc > .fq-btn {
+    flex: none;
+  }
+}
+
+/* 8. 触屏与粗指针设备热区兜底（>= 40px） */
+@media (max-width: 900px), (pointer: coarse) {
+  html .fq-st-pk-ops .ui-button.fq-st-morebtn,
+  html .fq-tp-rrow .ui-button.fq-tp-dots,
+  html .fq-se-acts > .ui-button,
+  html .fq-se-acts > .ui-menu-holder > .ui-button {
+    min-width: 40px;
+    min-height: 40px;
+    height: 40px;
+  }
+  html .fq-ld-results.is-channel .fq-ld-chip {
+    min-height: 40px;
+    height: 40px;
+  }
+}
+
 

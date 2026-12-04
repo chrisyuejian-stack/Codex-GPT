@@ -133,7 +133,7 @@
   background: var(--ui-panel);
   border-bottom: 1px solid var(--ui-border);
 }
-@media (max-width: 1080px) and (min-width: 761px) {
+@media (max-width: 1080px) and (min-width: 901px) {
   .v-frame {
     --ui-sidebar: 192px;
   }
@@ -342,7 +342,7 @@
   width: min(480px, calc(100vw - 32px));
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-frame {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -368,8 +368,7 @@
     font-size: 12px;
   }
   .v-spacer,
-  .v-avatar,
-  .v-bell {
+  .v-avatar {
     display: none;
   }
   .v-head-tools {
@@ -746,7 +745,7 @@ button.v-metric:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-metrics {
     gap: 10px;
   }
@@ -897,7 +896,7 @@ header.v-head {
   background: var(--ui-primary-soft);
   color: var(--ui-primary);
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-head-tabs {
     margin: 0;
     gap: 16px;
@@ -931,7 +930,7 @@ header.v-head {
   padding: 4px 12px;
   font-size: 13px;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-frame > aside.v-side {
     display: none;
   }
@@ -962,7 +961,7 @@ header.v-head {
 .v-metrics {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1085,7 +1084,7 @@ header.v-head {
 .v-content .calendar-help {
   display: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   :is(.v-content, .v-toolbar, .v-head-sub) .calendar-filter-button {
     display: inline-flex;
   }
@@ -1282,7 +1281,7 @@ header.v-head {
 .v-sheet-line .ui-button-face {
   justify-content: flex-start;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-frame[data-route^="schedule"] .v-head-actions {
     width: auto;
     order: 2;
@@ -1503,10 +1502,9 @@ header.v-head {
   }
 }
 
-/* 手机：抽屉和弹窗都从底部升起，按钮在拇指够得到的底部 */
-@media (max-width: 760px) {
-  .ui-overlay .ui-sheet,
-  .ui-overlay--modal .ui-sheet {
+/* 手机：业务抽屉从底部升起并补齐安全区；确认弹窗保持居中卡片以区分层级 */
+@media (max-width: 900px) {
+  .ui-overlay--drawer .ui-sheet {
     top: auto;
     bottom: 0;
     left: 0;
@@ -1518,11 +1516,10 @@ header.v-head {
     border-radius: 18px 18px 0 0;
     transform: translateY(100%);
   }
-  .ui-overlay.is-open .ui-sheet,
-  .ui-overlay--modal.is-open .ui-sheet {
+  .ui-overlay--drawer.is-open .ui-sheet {
     transform: translateY(0);
   }
-  .ui-overlay .ui-sheet::before {
+  .ui-overlay--drawer .ui-sheet::before {
     content: "";
     display: block;
     width: 40px;
@@ -1531,8 +1528,25 @@ header.v-head {
     border-radius: 2px;
     background: var(--ui-border);
   }
+  .ui-overlay--modal .ui-sheet {
+    top: 50%;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    width: min(440px, calc(100vw - 32px));
+    height: auto;
+    max-height: calc(100dvh - 48px);
+    border-radius: 16px;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  .ui-overlay--modal.is-open .ui-sheet {
+    transform: translate(-50%, -50%) scale(1);
+  }
   .ui-c1-drawer .ui-sheet {
     width: 100%;
+  }
+  .ui-overlay--drawer .ui-sheet-footer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   }
   .v-roster-head {
     display: none;
@@ -1564,9 +1578,6 @@ header.v-head {
   .v-lesson-main .ui-button-face {
     width: 100%;
     min-height: 48px;
-  }
-  .v-lesson .ui-sheet-footer {
-    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   }
 }
 .v-lesson .ui-sheet-body {
@@ -1971,7 +1982,7 @@ header.v-head {
   .v-split { grid-template-columns: 260px minmax(0, 1fr); }
   .v-detail-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-split { grid-template-columns: minmax(0, 1fr); }
   .v-list {
     position: static;
@@ -2002,7 +2013,7 @@ header.v-head {
   cursor: pointer;
 }
 .v-recent-card:last-child { border-bottom: 1px solid var(--ui-border); }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-detail-head > .v-avatar-mark.is-big { display: none; }
 }
 .v-back > :last-child:not(:first-child) { margin-left: auto; }
@@ -2066,7 +2077,7 @@ header.v-head {
 .v-head-tabs .ui-button { flex: none; white-space: nowrap; }
 .v-head-tools { flex: none; }
 .v-head-tools .ui-button-face { white-space: nowrap; }
-@media (min-width: 761px) and (max-width: 1365px) {
+@media (min-width: 901px) and (max-width: 1365px) {
   .v-head:has(.v-head-tabs > :nth-child(4)) .v-search { display: none; }
   .v-head:has(.v-head-tabs > :nth-child(4)) .v-search-toggle { display: inline-flex; }
   .v-search-open .v-head:has(.v-head-tabs > :nth-child(4)) .v-search {
@@ -2250,7 +2261,7 @@ header.v-head {
   .v-renew { grid-template-columns: minmax(0, 1fr); }
   .v-renew-side { position: static; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-renew-side { display: none; }
   .v-lead-board {
     grid-template-columns: repeat(5, 78%);
@@ -2386,7 +2397,7 @@ header.v-head {
   .v-head-actions a.v-export:hover { border-color: var(--ui-primary); color: var(--ui-primary); background: var(--ui-primary-soft); }
   .v-trend-bar:hover { opacity: 0.7; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-fin-search { width: 100%; }
   .v-fin-banner { flex-direction: column; align-items: stretch; }
   .v-fin-ops { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2394,7 +2405,7 @@ header.v-head {
   .v-fin-op:nth-child(n + 3) { border-top: 1px solid var(--ui-divider); }
 }
 /* 手机：财务表格每行变成一张小卡片（左标签右数值），不需要横向滑动 */
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-fin-table { overflow: visible; }
   .v-fin-table .v-table thead { display: none; }
   .v-fin-table .v-table, .v-fin-table .v-table tbody, .v-fin-table .v-table tfoot { display: block; width: 100%; min-width: 0; }
@@ -2532,7 +2543,7 @@ header.v-head {
 @media (max-width: 1100px) {
   .v-cl-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-cl-head { flex-direction: column; }
   .v-tp-board { grid-template-columns: repeat(7, 72%); scroll-snap-type: x mandatory; scroll-padding-inline: 16px; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
   .v-tp-col { scroll-snap-align: start; }
@@ -2570,7 +2581,7 @@ header.v-head {
 .v-log-range .ui-field { min-width: 150px; }
 .v-log-pre { max-height: 320px; overflow: auto; font-size: 12px; background: var(--ui-neutral-bg); padding: 10px; border-radius: 8px; }
 @media (max-width: 1100px) { .v-ac-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) {  .v-log-range { width: 100%; } }
+@media (max-width: 900px) {  .v-log-range { width: 100%; } }
 /* 文字链接放在行首时，抵消按钮内边距，和同列文字左对齐 */
 .v-table td > .v-link.ui-button:first-child,
 .v-panel > .v-link.ui-button { margin-left: -8px; }
@@ -2682,7 +2693,7 @@ header.v-head {
 .v-personal .personal-content > .button:first-child { align-self: flex-start; }
 .v-personal .personal-content > h1 { margin: 4px 0 0; font-size: 22px; }
 /* 手机：原表格组件自带“卡片”样式，但被旧的 table{min-width:680px} 撑宽了屏幕，这里解除 */
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .ui-table--responsive { min-width: 0; }
 }
 
@@ -2787,7 +2798,7 @@ header.v-head {
     background: transparent;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-toolbar {
     padding: 12px 16px 0;
     gap: 8px;
@@ -3248,7 +3259,7 @@ form.v-std-form {
     grid-template-columns: minmax(0, 1fr) 320px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-fu {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4057,34 +4068,39 @@ aside.v-rg-side {
 
 /* ---------- B1 缴费 / 待核对 / 预收余额 / 欠课时 ---------- */
 .v-tone-text-ok { color: var(--ui-success); }
-.v-pay-drawer .ui-overlay-body, .v-pay-drawer [class*="body"] { display: flex; flex-direction: column; gap: 0; }
+.v-pay-drawer .ui-sheet-body { display: flex; flex-direction: column; gap: 0; }
 .v-pay-group { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--ui-divider); min-width: 0; }
 .v-pay-group:last-child { border-bottom: 0; }
 .v-pay-group h3, .v-pay-h { margin: 0; font-size: 14px; color: var(--ui-primary); }
 .v-pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 760px) { .v-pay-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .v-pay-grid { grid-template-columns: 1fr; } }
 .v-pay-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; }
 .v-pay-label { font-weight: 500; color: var(--ui-secondary); }
 .v-pay-field input, .v-pay-field select { height: 38px; padding: 0 10px; border: 1px solid var(--ui-input-border); border-radius: var(--ui-radius-control); background: var(--ui-panel); color: var(--ui-text); font: inherit; font-size: 14px; min-width: 0; box-sizing: border-box; width: 100%; }
 .v-pay-kind { align-self: flex-start; flex-wrap: wrap; }
 .v-pay-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .v-pay-list, .v-pay-new-list { display: flex; flex-direction: column; gap: 8px; }
-.v-pay-pk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 12px; }
+.v-pay-pk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--fq-card-solid, var(--ui-panel)); }
 .v-pay-pk.is-on { border-color: var(--ui-primary); background: var(--ui-primary-soft); }
 .v-pay-pk > div:first-child { display: flex; flex-direction: column; min-width: 0; }
 .v-pay-pk small { font-size: 12px; }
 .v-pay-amt { display: flex; align-items: center; gap: 8px; }
 .v-pay-amt input { width: 120px; height: 36px; padding: 0 10px; border: 1px solid var(--ui-input-border); border-radius: var(--ui-radius-control); font: inherit; background: var(--ui-panel); color: var(--ui-text); box-sizing: border-box; }
+@media (max-width: 900px) {
+  .v-pay-pk { grid-template-columns: 1fr; gap: 8px; }
+  .v-pay-amt { justify-content: space-between; }
+  .v-pay-amt input { flex: 1; width: auto; min-width: 0; }
+}
 .v-pay-over { grid-column: 1 / -1; color: var(--ui-warning); font-size: 12px; }
 .v-link-btn { border: 0; background: none; padding: 0; color: var(--ui-primary); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .v-pay-new { display: grid; grid-template-columns: 1.4fr 0.8fr 1fr 1fr; gap: 10px; align-items: end; padding: 12px; border: 1px dashed var(--ui-input-border); border-radius: 12px; background: var(--ui-neutral-bg); }
 .v-pay-new-title { grid-column: 1 / -1; font-size: 13px; }
 .v-pay-new > small, .v-pay-new > .v-link-btn { grid-column: span 2; }
 .v-pay-new > .v-link-btn { justify-self: end; }
-@media (max-width: 760px) { .v-pay-new { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 900px) { .v-pay-new { grid-template-columns: 1fr 1fr; } }
 .v-pay-add { align-self: flex-start; }
 .v-pay-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0 auto 0 0; font-size: 13px; min-width: 0; }
-.v-pay-drawer .ui-overlay-footer, .v-pay-drawer footer { flex-wrap: wrap; }
+.v-pay-drawer .ui-sheet-footer { flex-wrap: wrap; }
 .v-pay-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .v-pay-pending { display: flex; flex-direction: column; gap: 12px; }
 .v-pay-baltab { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
@@ -4118,7 +4134,7 @@ aside.v-rg-side {
 .v-toolbar .calendar-view-tabs .ui-button .ui-button-face { min-height: 30px; }
 .v-toolbar .calendar-filters button { min-height: 36px; }
 .v-toolbar .calendar-range { font-size: 15px; }
-@media (min-width: 761px) {
+@media (min-width: 901px) {
   .v-toolbar { padding-top: 12px; }
   .v-toolbar:not([hidden]) + .v-content { padding-top: 16px; }
 }
@@ -4171,7 +4187,7 @@ aside.v-rg-side {
   stroke-width: 2.2;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-head-title {
     flex: 1 1 0;
     min-width: 0;
@@ -4287,7 +4303,7 @@ aside.v-rg-side {
   overflow-y: auto;
   padding: 2px;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-spick-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-height: 46vh;
@@ -4613,21 +4629,21 @@ aside.v-rg-side {
 .v-grid-card.is-late em{color:var(--ui-error)}
 .v-grid-card.is-done,.v-grid-card.is-off{opacity:.6}
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-tp-board {
     grid-template-columns: minmax(0, 1fr);
     overflow: visible;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-content .ui-button,
   .v-content .ui-button .ui-button-face {
     min-height: 32px;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .ui-table--responsive tr {
     padding: 6px 0;
   }
@@ -4679,7 +4695,7 @@ aside.v-rg-side {
   background: var(--ui-panel);
   font-size: 13px;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .v-sweek-rule {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;

@@ -18,7 +18,7 @@
   const canComments = () => (previewCtx ? previewCtx.view?.comments !== false : enabled("comments") && (studentView() ? studentView().comments !== false : true));
   const canBalance = () => (previewCtx ? previewCtx.view?.balance !== false : enabled("packages") && (studentView() ? studentView().balance !== false : settings().student_view_balance !== false));
   const canPay = () => (previewCtx ? previewCtx.view?.payments === true : enabled("tuition") && (studentView() ? studentView().payments === true : settings().student_view_payments === true));
-  const phone = globalThis.matchMedia?.("(max-width: 760px)");
+  const phone = globalThis.matchMedia?.("(max-width: 900px)");
   const isPhone = () => (previewCtx ? previewCtx.device === "phone" : !!phone?.matches);
 
   // ---------- 小工具 ----------

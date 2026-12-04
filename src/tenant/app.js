@@ -677,8 +677,9 @@ async function login() {
 }
 function changePassword(container, forced = false) {
   const form = el("form", null, { class: "panel narrow" });
+  const inSheet = !forced && Boolean(container?.closest?.(".ui-sheet"));
+  if (!inSheet) form.append(el("h2", forced ? "请先修改初始密码" : "修改密码"));
   form.append(
-    el("h2", forced ? "请先修改初始密码" : "修改密码"),
     el("p", "8–64 位，包含字母和数字，请勿使用手机号片段或常见弱密码。", {
       class: "muted",
     }),
@@ -759,22 +760,31 @@ function shell() {
   toolbar.append(barLeft, headActions);
   // 二级菜单下的蓝色横线：用一张单独的样式表设置位置（不写行内样式），切换时平滑滑过去。
   // 只用 transform 动画；系统设置了“减少动态效果”时直接跳到位。
-  let inkSheet = null;
+  let inkSheet = null,
+    inkRaf = 0;
   const moveTabInk = (instant) => {
-    const ink = headTabs.querySelector(":scope > .v-tab-ink"),
-      on = headTabs.querySelector(':scope > .ui-button[aria-current="page"]');
-    if (!ink || !globalThis.CSSStyleSheet?.prototype?.replaceSync) return;
-    if (!inkSheet) {
-      inkSheet = new CSSStyleSheet();
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, inkSheet];
+    const apply = (snap) => {
+      const ink = headTabs.querySelector(":scope > .v-tab-ink"),
+        on = headTabs.querySelector(':scope > .ui-button[aria-current="page"]');
+      if (!ink || !globalThis.CSSStyleSheet?.prototype?.replaceSync) return;
+      if (!inkSheet) {
+        inkSheet = new CSSStyleSheet();
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, inkSheet];
+      }
+      headTabs.classList.add("has-ink");
+      ink.classList.toggle("is-instant", !!snap);
+      ink.classList.toggle("is-hidden", !on);
+      if (!on || !on.offsetWidth) return;
+      inkSheet.replaceSync(".v-head-tabs > .v-tab-ink{transform:translateX(" + on.offsetLeft + "px) scaleX(" + (on.offsetWidth / 100).toFixed(4) + ")}");
+      if (snap) requestAnimationFrame(() => ink.classList.remove("is-instant"));
+    };
+    apply(instant);
+    if (globalThis.CSSStyleSheet?.prototype?.replaceSync && typeof requestAnimationFrame === "function") {
+      if (inkRaf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(inkRaf);
+      inkRaf = requestAnimationFrame(() => apply(instant));
     }
-    headTabs.classList.add("has-ink");
-    ink.classList.toggle("is-instant", !!instant);
-    ink.classList.toggle("is-hidden", !on);
-    if (!on || !on.offsetWidth) return;
-    inkSheet.replaceSync(".v-head-tabs > .v-tab-ink{transform:translateX(" + on.offsetLeft + "px) scaleX(" + (on.offsetWidth / 100).toFixed(4) + ")}");
-    if (instant) requestAnimationFrame(() => ink.classList.remove("is-instant"));
   };
+  if (globalThis.ResizeObserver) new ResizeObserver(() => moveTabInk(true)).observe(headTabs);
   // 页面内容淡入（0.18 秒，轻微上移）；同一节点再次使用时能重新触发。
   const pageEnter = (node) => {
     node.classList.remove("v-enter");
@@ -1066,22 +1076,48 @@ function shell() {
     item.addEventListener("click", () => navigate(g.tabs[0].key));
     tabbar.append(item);
   }
+  const extraGroups = groups.filter((x) => !primaryKeys.includes(x.key));
   const moreTab = el("button", null, { type: "button", class: "v-tab" });
-  moreTab.append(UI.icon("more"), el("span", "更多"));
+  moreTab.append(UI.icon(extraGroups.length ? "more" : "user"), extraGroups.length ? el("span", "更多") : el("span", "账号"));
   moreTab.addEventListener("click", () => {
-    const sheet = UI.overlay({ title: "更多", kind: "modal" });
-    sheet.element.classList.add("v-more-sheet");
-    const list = el("div", null, { class: "v-more-list" });
-    for (const g of groups.filter((x) => !primaryKeys.includes(x.key))) {
-      const b = el("button", null, { type: "button", class: "v-more-item" });
-      b.append(UI.icon(g.icon), el("span", g.label));
-      b.addEventListener("click", async () => {
-        await sheet.close();
-        navigate(g.tabs[0].key);
-      });
-      list.append(b);
+    const sheet = UI.overlay({ title: extraGroups.length ? "更多" : "我的账号", kind: "drawer" });
+    sheet.element.classList.add("v-more-sheet", "ui-drawer--sm");
+    if (extraGroups.length) {
+      const list = el("div", null, { class: "v-more-list" });
+      for (const g of extraGroups) {
+        const b = el("button", null, { type: "button", class: "v-more-item" });
+        b.append(UI.icon(g.icon), el("span", g.label));
+        b.addEventListener("click", async () => {
+          await sheet.close();
+          navigate(g.tabs[0].key);
+        });
+        list.append(b);
+      }
+      sheet.body.append(list);
     }
-    sheet.body.append(list);
+    const acct = el("section", null, { class: "v-more-acct" });
+    const head = el("div", null, { class: "v-more-acct-head" });
+    const who = el("div", null, { class: "v-more-acct-who" });
+    who.append(el("strong", me.user.name || "当前账号"), el("small", roleName));
+    head.append(el("span", (me.user.name || "我").slice(0, 1), { class: "v-avatar-mark", "aria-hidden": "true" }), who);
+    const acts = el("div", null, { class: "v-more-acct-acts" });
+    const openPw = button("修改密码", async () => {
+      await sheet.close();
+      const d = UI.drawer({ title: "修改密码" });
+      d.element.classList.add("ui-drawer--sm");
+      changePassword(d.body);
+    });
+    const openDev = button("登录设备", async () => {
+      await sheet.close();
+      devices();
+    });
+    const doOut = button("退出登录", async () => {
+      await api("logout", "POST", {});
+      location.assign(base + "login");
+    }, "danger");
+    acts.append(openPw, openDev, doOut);
+    acct.append(head, acts);
+    sheet.body.append(acct);
   });
   tabbar.append(moreTab);
   let todoCounts = null;
@@ -1941,7 +1977,7 @@ function fqLoadDeferredCss() {
 // 品牌字体与登录页大图在单独的样式文件里，电脑端脚本一开始就挂上，不挡首屏渲染（字体到了再换上）。
 // 手机（窄屏）或开了省流量时不主动加载；无自定义登录背景图时，由登录页首屏渲染后再延迟加载默认照片。
 try {
-  const lean = globalThis.matchMedia?.("(max-width: 760px)").matches || navigator.connection?.saveData === true;
+  const lean = globalThis.matchMedia?.("(max-width: 900px)").matches || navigator.connection?.saveData === true;
   if (!lean) fqLoadDeferredCss();
 } catch {}
 // PWA：注册 /sw.js（缓存带版本号的静态文件与页面外壳，接口不缓存）。只在 https 或本机预览下注册，失败不影响使用。

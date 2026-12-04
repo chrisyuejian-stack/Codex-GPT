@@ -274,7 +274,7 @@
   }
 
   // ---------- 课表：手机日视图（画板 23）----------
-  const phone = () => matchMedia("(max-width: 760px)").matches;
+  const phone = () => matchMedia("(max-width: 900px)").matches;
   let phoneDay = null,
     phoneTeacher = "",
     phoneMode = (() => {

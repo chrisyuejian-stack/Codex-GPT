@@ -191,11 +191,13 @@
         class: "fq-fin-stat" + (cls ? " " + cls : ""),
       });
       const h = n("div", label, { class: "fq-fin-stat-h" });
-      if (onOpen) h.append(n("span", "查看明细 →", { class: "fq-fin-stat-badge" }));
       const ic = n("span", null, { class: "fq-fin-ic" });
       ic.append(UI.icon(icon));
       h.append(ic);
-      card.append(h, n("strong", money(value), { class: "fq-fin-num" }), n("span", foot, { class: "fq-fin-ft" }));
+      const ft = n("span", null, { class: "fq-fin-ft" });
+      ft.append(foot);
+      if (onOpen) ft.append(" ", n("span", "查看明细 →", { class: "fq-fin-stat-badge" }));
+      card.append(h, n("strong", money(value), { class: "fq-fin-num" }), ft);
       if (onOpen) card.addEventListener("click", onOpen);
       row.append(card);
     }
@@ -458,12 +460,12 @@
       if (rename[t.key]) t.label = rename[t.key];
       skin(t);
     }
-    const order = ["finance-income", "finance-packages", "finance-pay", "finance-costs"];
+    const order = ["finance-income", "finance-packages", "finance-pay", "finance-costs", "finance-reports"];
     g.tabs = [
       first,
       ...order.map(find),
       // 只有财务角色（没有“老师”菜单）时，课酬标准仍留在财务里。
-      ...tabs.filter((t) => !order.includes(t.key) && t.key !== "finance-reports"),
+      ...tabs.filter((t) => !order.includes(t.key)),
     ].filter(Boolean);
   });
   globalThis.FQFinance = { overview };

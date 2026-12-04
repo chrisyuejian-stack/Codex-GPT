@@ -10,7 +10,7 @@
     R = () => globalThis.ChannelRebuild,
     P = () => globalThis.ChannelV2People;
   const SVG = "http://www.w3.org/2000/svg";
-  const mq = globalThis.matchMedia?.("(max-width: 760px)");
+  const mq = globalThis.matchMedia?.("(max-width: 900px)");
   const isPhone = () => !!mq?.matches;
   const cls = (...xs) => xs.filter(Boolean).join(" ");
   const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -224,7 +224,7 @@
       booked = trials.filter((r) => r.trial_at).length;
     const stats = n("div", null, { class: "fq-ld-stats" });
     stats.append(
-      statCard("本月新线索", summary.added, srcText || "本月还没有新线索", { ic: "filter", tone: "violet" }),
+      statCard("本月新线索", summary.added, srcText || (summary.added ? "已登记 " + summary.added + " 条线索" : "本月还没有新线索"), { ic: "filter", tone: "violet" }),
       statCard("已试听", summary.trial, "已排时间 " + booked + " · 待排 " + (trials.length - booked), { ic: "calendar" }),
       statCard("本月转正", summary.converted, "转化率 " + summary.conversion_rate + "%", { ic: "check", tone: "ok" }),
       statCard("今天要回访", dueToday + late, late ? "其中已逾期 " + late + " · 去待办处理 →" : dueToday ? "去待办处理 →" : "没有逾期", {

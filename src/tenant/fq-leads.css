@@ -98,7 +98,7 @@ html .fq-ld-hero p { margin: 2px 0 0; font-size: 12.5px; color: #cfc5dc; }
 html .fq-ld-hero .fq-ld-av { background: rgba(255, 255, 255, 0.14); color: #fff; }
 html .fq-ld-hero .fq-ld-pill.is-line { color: #e6def0; border-color: rgba(255, 255, 255, 0.3); }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-ld-bar-row { gap: 8px; }
   html .fq-ld-prow .fq-ld-last { margin-left: 46px; }
   html .fq-ld-steps li { font-size: 11.5px; }
@@ -184,13 +184,7 @@ html .fq-ld-dark-en { font-family: var(--fq-serif); font-style: italic; font-siz
 html .fq-ld-dark .fq-ld-num { color: #fff; font-size: 34px; }
 html .fq-ld-dark-label { font-size: 12.5px; color: #cfc5dc; }
 
-/* 抽屉（电脑）与遮罩 */
-html .fq-ld-drawer-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid var(--fq-line-soft); }
-html .fq-ld-drawer-head h2 { margin: 0; font-size: 20px; }
-html .fq-ld-drawer-head p { margin: 4px 0 0; font-size: 12.5px; color: var(--fq-faint); }
-html .fq-ld-x { margin-left: auto; width: 32px; height: 32px; border-radius: 9px; border: 1px solid #e0d7cc; display: inline-flex; align-items: center; justify-content: center; color: var(--fq-sub); flex: none; font-size: 18px; line-height: 1; }
-html .fq-ld-drawer-body { flex: 1; overflow: hidden; padding: 16px 22px; display: flex; flex-direction: column; gap: 16px; }
-html .fq-ld-drawer-foot { display: flex; gap: 8px; align-items: center; padding: 12px 22px; border-top: 1px solid var(--fq-line-soft); background: #fffdf9; }
+/* 抽屉分节标题 */
 html .fq-ld-sec-t { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--fq-sub); display: flex; align-items: center; gap: 8px; }
 html .fq-ld-sec-t .fq-ld-link { margin-left: auto; font-size: 12.5px; }
 
@@ -211,7 +205,7 @@ html .fq-ld-hint { font-size: 11.5px; color: var(--fq-faint); }
 html .fq-ld-back { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--fq-violet); font-weight: 700; }
 html .fq-ld-bar { display: none; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-ld-page { gap: 14px; }
   html .fq-ld-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   html .fq-ld-stat { padding: 12px 14px; }
@@ -283,8 +277,9 @@ html .fq-ld-prow { cursor: pointer; }
 html .fq-ld-prow.is-late { box-shadow: inset 3px 0 0 var(--fq-red); }
 html .fq-ld-pdetail .fq-ld-hero .fq-ld-row { gap: 12px; }
 html .fq-ld-bar .ui-menu-holder > .ui-button { height: 42px; width: 46px; }
-@media (max-width: 760px) {
-  html .fq-ld-bar-row .fq-ld-search { flex: 1 1 100px; margin-left: 0; }
+@media (max-width: 900px) {
+  html .fq-ld-bar-row { flex-wrap: wrap; }
+  html .fq-ld-bar-row .fq-ld-search { flex: 1 1 100%; order: 3; margin-left: 0; }
   html .fq-ld-bar { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   html .fq-ld-sheet .ui-sheet-body { gap: 12px; }
   html .fq-ld-dfoot .fq-ld-foot-hint { display: none; }
@@ -294,7 +289,7 @@ html .fq-ld-search input, html .fq-ld-search input:focus { padding: 0; border: 0
 html .fq-ld-zone > header { background: none; border-bottom: 0; }
 html .fq-ld-dhead .fq-ld-dmeta { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 html .fq-ld-select { width: auto; flex: 0 0 auto; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-ld-results.is-channel { display: flex; }
   html .fq-ld-results.is-channel .fq-ld-chip { height: 32px; flex: 1; justify-content: center; }
 }

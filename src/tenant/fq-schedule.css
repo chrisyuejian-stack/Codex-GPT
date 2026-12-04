@@ -118,7 +118,7 @@ html .fq-sc-gt-axis > div { height: 14px; }
 html .fq-sc-gt-row > span { font-size: 12.5px; font-weight: 700; color: var(--fq-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-sc-desk-only { display: none !important; }
   html .fq-sc-phone-only { display: flex; }
   html .fq-sc-phone { flex-direction: column; gap: 12px; }
@@ -250,7 +250,7 @@ html .fq-sc-bar-r.is-now { stroke: var(--fq-amber); stroke-width: 2; }
 html .fq-sc-gt-now { fill: var(--fq-red); }
 
 /* ---------- 手机 ---------- */
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-sc-phone .fq-sc-nav { flex: 1 1 auto; justify-content: space-between; }
   html .fq-sc-phone .fq-sc-agenda { display: flex; flex-direction: column; gap: 12px; }
   html .fq-sc-phone .fq-sc-agday { padding: 0; overflow: hidden; }
@@ -269,8 +269,8 @@ html .fq-sc-alert .fq-sc-tbtn.is-ink { background: var(--fq-ink); border-color: 
 
 /* ---------- 课程详情抽屉（lesson.html） ---------- */
 html dialog.fq-sc-lesson-drawer .ui-sheet { background: var(--fq-paper); }
-html dialog.fq-sc-lesson-drawer .ui-sheet::before { content: ""; display: block; height: 4px; background: var(--fq-ribbon); flex: none; }
-html dialog.fq-sc-lesson-drawer .ui-sheet-head { border-left: 5px solid var(--c, var(--fq-violet)); padding-left: 18px; }
+html dialog.fq-sc-lesson-drawer .ui-sheet-header { border-left: 5px solid var(--c, var(--fq-violet)); padding-left: 18px; }
+html dialog.fq-sc-lesson-drawer .ui-sheet-header::before { display: none; }
 html dialog.fq-sc-lesson-drawer .ui-sheet-body { display: flex; flex-direction: column; gap: 14px; }
 html dialog.fq-sc-lesson-drawer .v-banner-warn {
   background: #fdf1df; border: 1px solid #f3d6ad; border-radius: 12px; color: #6d3f0b;
@@ -292,15 +292,15 @@ html dialog.fq-sc-lesson-drawer .fq-sc-summary strong { color: var(--fq-amber); 
 html dialog.fq-sc-lesson-drawer .fq-sc-summary ul,
 html dialog.fq-sc-lesson-drawer .fq-sc-summary p,
 html dialog.fq-sc-lesson-drawer .fq-sc-summary li { color: #e6dff0; }
-html dialog.fq-sc-lesson-drawer .ui-sheet-foot { background: var(--fq-card-solid); border-top: 1px solid var(--fq-line-soft); }
-html dialog.fq-sc-lesson-drawer .ui-sheet-foot .ui-button--primary .ui-button-face { background: var(--fq-ink); border-color: var(--fq-ink); color: #f7f1e8; }
+html dialog.fq-sc-lesson-drawer .ui-sheet-footer { background: var(--fq-card-solid); border-top: 1px solid var(--fq-line-soft); }
+html dialog.fq-sc-lesson-drawer .ui-sheet-footer .ui-button--primary .ui-button-face { background: var(--fq-ink); border-color: var(--fq-ink); color: #f7f1e8; }
 html dialog.fq-sc-lesson-drawer .fq-sc-more-icon .ui-button-face { min-width: 38px; padding: 0 10px; }
 
 /* ---------- 新建 / 编辑课程表单（new.html） ---------- */
 html dialog.fq-sc-new-drawer .ui-sheet { background: var(--fq-paper); }
-html dialog.fq-sc-new-drawer .ui-sheet::before { content: ""; display: block; height: 4px; background: var(--fq-ribbon); flex: none; }
-html dialog.fq-sc-new-drawer .ui-sheet-head { border-left: 5px solid var(--fq-violet); padding-left: 18px; }
-html .fq-sc-form-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--fq-sub); }
+html dialog.fq-sc-new-drawer .ui-sheet-header { border-left: 5px solid var(--fq-violet); padding-left: 18px; }
+html .fq-sc-head-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+html .fq-sc-form-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--fq-sub); }
 html .fq-sc-form { display: flex; flex-direction: column; gap: 12px; }
 html .fq-sc-fs {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px;
@@ -363,7 +363,7 @@ html .fq-sc-picklist { display: flex; flex-direction: column; gap: 6px; margin-t
 html .fq-sc-pickrow { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--fq-card-solid); border: 1px solid var(--fq-line-soft); font-size: 13px; cursor: pointer; }
 html .fq-sc-tplist { display: flex; flex-direction: column; gap: 10px; }
 html .fq-sc-hint { margin: 0; font-size: 12px; color: var(--fq-faint); }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   html .fq-sc-fixed .fq-sc-desk-only { display: none !important; }
   html .fq-sc-fixed .fq-sc-phone-only { display: flex !important; }
   html .fq-sc-fs { grid-template-columns: 1fr; }

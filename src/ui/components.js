@@ -453,6 +453,15 @@ export function overlay({
     trigger?.closest("[data-ui-theme]")?.dataset.uiTheme ||
     document.body.dataset.uiTheme ||
     "blue";
+  const syncLayers = () => {
+    const allOpen = [...(document.querySelectorAll?.("dialog.ui-overlay[open]") || [])];
+    document.documentElement?.classList?.toggle("ui-scroll-lock", allOpen.length > 0);
+    const drawers = allOpen.filter((d) => d.classList.contains("ui-overlay--drawer"));
+    drawers.forEach((d, idx) => {
+      d.classList.toggle("is-stacked-under", drawers.length > 1 && idx < drawers.length - 1);
+      d.classList.toggle("is-stacked-top", drawers.length > 1 && idx === drawers.length - 1);
+    });
+  };
   let asking = false,
     closing = false,
     busy = false;
@@ -464,6 +473,7 @@ export function overlay({
     await wait(transitionMs(panel));
     element.close();
     element.remove();
+    syncLayers();
     if (trigger?.isConnected) trigger.focus();
     requestAnimationFrame(() => {
       if (trigger?.isConnected && !trigger.disabled) trigger.focus();
@@ -529,6 +539,7 @@ export function overlay({
     }
   });
   element.showModal();
+  syncLayers();
   requestAnimationFrame(() => {
     element.classList.add("is-open");
     (
