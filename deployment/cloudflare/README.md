@@ -50,15 +50,13 @@ npx wrangler deploy --config deployment/cloudflare/backup-wrangler.toml
 
 ## 部署记录
 
+D1 没有 `d1_migrations` 表，迁移是逐个文件手动执行的；新增迁移后在下表及 `docs/fengqin/迁移编号.md` 登记（当前生产已执行至 `0036`）。
+
 | 时间（UTC） | 代码 | 内容 |
 |---|---|---|
 | 2026-11-20 07:58 | b1db8a2 | 首次部署，迁移 0001–0031 |
 | 2026-11-20 08:20 | d4938f6 | 修复账号页席位上限报错 |
 | 2026-11-20 11:02 | d82b8b0 | 合入 main（PR #7：备份行数/大小、单条待办操作）；线上执行迁移 0032；同时重新部署备份 Worker。执行 0032 前的 D1 书签：`0000002a-00000000-00005129-b75c43ccc381025bb320986e102e9f3e` |
-
-D1 没有 `d1_migrations` 表，迁移是逐个文件手动执行的；新增迁移后在上表登记。
-
-**待执行**：`0033_lead_followups.sql`（第三期线索回访记录表，分支 `claude/` 第三期提交带入）。上线时由主会话在生产 D1 执行，执行前记下 D1 书签；全量备份迁移版本随之升到 33，需同时重新部署 Pages 与备份 Worker，执行后在上表登记。
 | 2026-11-20 11:46 | e9dd0bc | 手机端提速（字体/登录图延迟加载、老师学员首屏预取） |
 | 2026-11-20 11:50 | e9dd0bc | 自定义域名切到 `edu.fantasmearts.com`，APP_HOST 同步修改并重新部署 |
 | 2026-11-20 13:47 | 新提交 | 新增自定义域 `origin.fantasmearts.com`（DNSPod CNAME → pages.dev，供 EdgeOne 回源，始终不改）；设置 `ORIGIN_HOST=origin.fantasmearts.com`；Smart Placement 已开启 |
@@ -69,3 +67,4 @@ D1 没有 `d1_migrations` 表，迁移是逐个文件手动执行的；新增迁
 | 2026-11-24 07:40 | fee425a | PR #34/#35/#36（#12 平板溢出清零与菜单视口夹紧、#11 全站按钮交互反馈、#4 死代码第 5 批、`#15` 可用性回归）合入 `main` 后更新 Pages `fengqin-crm-prod`（Deployment `2af262cb`）；只读核对线上 `/login` 资源 `tenant.css?v=8468806870ad`、`tenant.js?v=535dc52e35e9` SHA-256 与本地构建一致、桌面/手机零报错零溢出、`/api/setup` 正常、`/api/tools/leads` 返回 401。 |
 | 2026-11-24 12:52 | 25194ee | PR #37–#43（`#5` 后端清理批次 1、#14 日期 E2E 修复、财务「确认收入来源明细」前后端与 `read-batch` 联动及双表导出、后端补审与尾号搜索 422/503 加固）合入 `main` 后部署，无新迁移（保持 0035）：更新备份 Worker `fengqin-backup-prod`（Version `d42a0b99-90ff-41c3-9b13-581efbac0c99`）与 Pages `fengqin-crm-prod`（Deployment `75074c20`，环境变量与绑定未改动）。上线只读核对：`/api/setup` 返回 `{"initialized":true}`；`/login` 静态资源 `tenant.css?v=283bc3ac3867`、`tenant.js?v=928a7b46c157` SHA-256 与本地 `dist/` 完全一致；5 个受保护接口（含新接口 `/api/c3/report/earned`）未登录均返回 401；已下线接口 `/api/public/theme.css`、`/api/workbench`、`/api/renewals` 返回 404；桌面 `1440×900` 与手机 `390×844` 零报错零溢出。 |
 | 2026-12-02 07:01 | 96004e4 | Antigravity 临时授权上线（含 PR #46、PR #47：#18 顾问端学生视角控制与预览、#19 外部顾问角色限定杭州校区及教师授课校区标签、`FULL_BACKUP_VERSION` 35→36、0036 迁移）。临时库 `fengqin-parity-tmp`（`bda0a9e1-241b-4d79-b6f4-61497303fc4e`）基线对齐与 `0036` 演练核对通过后已删除（见 `docs/qa/迁移演练_2026-12-02.md`）。生产 D1 迁移前 Time Travel 书签：`00000db4-00000000-00005135-a11ff951cb69faab317045a6fdaf2d53`；执行 `0036`（34.84ms，三列就位、既有行数 `students=2/users=5/teachers=7/lessons=29` 无异常）；同步部署备份 Worker `fengqin-backup-prod`（Version `5f1d5ed1-413d-4c0b-b620-900f5e6ce6e3`）与 Pages `fengqin-crm-prod`（Deployment `376f2bf7`，环境变量与绑定未改动）。上线核对：`/api/setup` `{"initialized":true}`；`/login` 资源 `tenant.css?v=33868131cc21`、`tenant.js?v=4bab9947a4e1` SHA-256 与本地 `dist/` 一致；6 个受保护接口（含 `/api/c3/students/s1/student-view`）未登录均 401；桌面/手机 `/login` 无 `pageerror` 无横向溢出。 |
+| 2026-12-02 09:07 | 984e83d | PR #48（上线台账）与 PR #49（学生视角整体页面重做 + 1280×800 电脑/390×844 手机真实比例及课表/我的菜单完整度对齐）合入 `main` 后更新 Pages `fengqin-crm-prod`（Deployment `14d395d4`，环境变量与绑定未改动，D1 保持 0036）。只读核对：`/api/setup` `{"initialized":true}`；`/login` 资源 `tenant.css?v=9714a1260963`、`tenant.js?v=4d73c79c20b2` SHA-256 与本地 `dist/` 完全一致；5 个受保护接口（含 `/api/c3/students/s1/student-view`）未登录均 401；GraphQL 核对备份 Worker `fengqin-backup-prod`（`5f1d5ed1`）`08:45Z`–`09:05Z` 连续 5 次 cron 均 `status: success, errors: 0`。 |

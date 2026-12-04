@@ -26,8 +26,8 @@
 | 范围 | 负责 | 目录 |
 |---|---|---|
 | 后端、数据库迁移、权限、接口测试、部署说明 | **GPT（Codex）** | `src/server/`、`migrations/`、`tests/`（接口与服务端）、`scripts/`、`deployment/`（Cloudflare 记录除外） |
-| 前端界面、导航、页面重设计、性能、PWA、**部署上线** | **Claude** | `src/tenant/`、`src/ui/`、`src/shared/`、`design/`、`deployment/cloudflare/`、`deployment/edgeone/` |
-| 端到端验收与回归、测试环境对齐线上、受托的前后端任务 | **Antigravity** | `tests/e2e/`、`scripts/e2e/`、`playwright.config.mjs`、`docs/qa/`；受托任务按任务板登记的文件 |
+| 前端界面、导航、页面重设计、性能、PWA、**部署上线**（暂休期间由 **Antigravity** 接手主控与前端/部署） | **Claude / Antigravity（主控）** | `src/tenant/`、`src/ui/`、`src/shared/`、`design/`、`deployment/cloudflare/`、`deployment/edgeone/` |
+| 核心验收、演练与主控统筹（Antigravity）；专项审查与边界对抗（Grok）；异地异步日常工单（Gemini） | **Antigravity / Grok / Gemini** | 见下方「多角色分级与异步防阻塞规则」及 `docs/fengqin/异步工单池.md` |
 
 - 不改对方目录。确需改动时，在 `docs/fengqin/接口变更.md` 写明原因，由对方执行；或在任务板登记、经负责人同意后改。
 - 接口变化（删除或新增路由、字段改名）必须记录在 `docs/fengqin/接口变更.md`，前端据此对接。
@@ -35,28 +35,49 @@
 
 ### 三方协同规则（2026-11-21 起）
 
-- **状态文档只有一个人写**：`docs/fengqin/任务板.md` 与 `docs/fengqin/项目状态.md` 由 Claude 统一维护（每个 PR 都改它们会造成必然冲突）。Antigravity、GPT 把自己的进度、审查意见、需要用户决定的问题写进各自独立的 `docs/fengqin/进度_Antigravity.md`、`进度_GPT.md`（追加式，按日期写），PR 里不要改任务板和项目状态。接口变更与迁移编号仍各自追加到原文件，冲突时两边都保留。
+- **状态文档只有一个人写**：`docs/fengqin/任务板.md` 与 `docs/fengqin/项目状态.md` 由主控（Claude 暂休期间为 Antigravity）统一维护（每个 PR 都改它们会造成必然冲突）。其他角色把自己的进度、审查意见、需要用户决定的问题写进各自独立的 `docs/fengqin/进度_Antigravity.md`、`进度_GPT.md`、`进度_Grok.md`、`进度_Gemini.md`（追加式，按日期写），PR 里不要改任务板和项目状态。接口变更与迁移编号仍按主线约定追加到原文件，冲突时两边都保留。
 
-- **交接与存档**：任何一方接手，先读本文件，再读 `docs/fengqin/项目状态.md`（线上现状、进行中工作、怎么接手）。所有源码、设计稿、报告、脚本、决定都存进仓库，不能只留在本地或对话里；每次工作结束提交推送并更新 `项目状态.md` 与任务板。密钥与真实数据不进仓库，只记录存放位置。
+- **交接与存档**：任何一方接手，先读本文件，再读 `docs/fengqin/项目状态.md`（线上现状、进行中工作、怎么接手）。所有源码、设计稿、报告、脚本、决定都存进仓库，不能只留在本地或对话里；每次工作结束提交推送并更新对应进度文档（主控同步更新 `项目状态.md` 与任务板）。密钥与真实数据不进仓库，只记录存放位置。
 
-- **任务板** `docs/fengqin/任务板.md`：开工前登记任务、负责人、会改的文件、审查人；同一文件同一时间只允许一人修改。完成后更新状态。
-- **审查**：Antigravity 的前端改动由 Claude 审，后端改动由 GPT 审；GPT 与 Claude 改到对方目录时互相审查。
-- **部署**：只有 Claude 部署上线（Cloudflare Pages、备份 Worker、生产 D1 迁移），部署后核对线上并记入 `deployment/cloudflare/README.md`。其他人需要上线时在 PR 里说明，合入 main 后由 Claude 执行。
-  - **临时授权（2026-11-23，用户）**：Claude 额度不足期间，Antigravity 可按 `docs/fengqin/部署手册.md` 执行演练、生产迁移与部署，仅限该手册范围；手册之外的生产写操作先问用户。Claude 恢复后接回。
-- **Antigravity 发现的问题**：不直接改业务代码；提 Issue（写复现步骤、账号角色、设备尺寸、截图），或在 `tests/e2e/` 写一个会失败的复现测试，由对应负责人修。受托任务（任务板写明）除外。
-- **共享文件**：`scripts/frontend-bundle.mjs`、`docs/fengqin/接口变更.md`、`AGENTS.md`、`package.json` 谁改都在 PR 描述里单独说明。
+- **任务板** `docs/fengqin/任务板.md`：主线任务开工前由主控登记任务、负责人、会改的文件、审查人；同一文件同一时间只允许一人修改。完成后更新状态。
+- **审查**：前端改动与旁路工单由主控（Antigravity / Claude）审，后端改动由 GPT 审；GPT 与主控改到对方目录时互相审查；Grok 可对已合并或待审代码做独立交叉安全审查。
+- **部署**：只有 Claude / 主控 Antigravity 部署上线（Cloudflare Pages、备份 Worker、生产 D1 迁移），部署后核对线上并记入 `deployment/cloudflare/README.md`。其他人需要上线时在 PR 里说明，合入 main 后由主控执行。
+  - **临时授权（2026-11-23 起，用户）**：Claude 额度不足期间，Antigravity 主控统筹并按 `docs/fengqin/部署手册.md` 执行演练、生产迁移与部署，仅限该手册范围；手册之外的生产写操作先问用户。Claude 恢复后可无缝接回。
+- **旁路角色发现的问题**：不直接改活跃业务代码；提 Issue（写复现步骤、账号角色、设备尺寸、截图），或在独立测试文件写复现断言、在 `docs/qa/` 写巡检报告，由主线对应负责人修。`docs/fengqin/异步工单池.md` 中明确锁定单文件的独立任务除外。
+- **共享文件**：`scripts/frontend-bundle.mjs`、`docs/fengqin/接口变更.md`、`AGENTS.md`、`package.json` 原则上仅主线（Antigravity / GPT / Claude）修改并在 PR 描述里单独说明；异步旁路工单禁止触碰共享文件。
 - **线上差异**：本地测试用模拟的 D1/R2（`tests/d1-emulator.mjs`、`tests/r2.mjs`）。已知线上限制：每个 compound SELECT 最多 5 段（用 `repo.js` 的 `unionAll`）、单条 SQL ≤100KB、≤100 个参数、R2 `list` 不接受空 cursor。新发现的限制要同时补进模拟器。
+
+### 多角色分级与异步防阻塞规则（2026-12-04 起）
+
+为避免协同同事不同步在线造成等待或文件冲突，研发实行**「主线自闭环 + 异步旁路工单池」**：
+
+1. **主线闭环（Antigravity 主控 + GPT 后端，关键路径零外部等待）**：
+   - **Antigravity（主控）**：需求拆解、迁移占号与接口契约起草、唯一维护 `任务板.md` / `项目状态.md` / `异步工单池.md`、核心前端开发、全栈联调与冒烟验收、D1 演练与 Cloudflare 生产部署。
+   - **GPT（Codex）**：后端服务、数据库迁移、权限隔离、全量备份模型与服务端单测。
+   - 凡涉及前后端串联配合、正在迭代的业务模块、上线前验收门禁的工作，100% 在「Antigravity + GPT」主线内闭环，**绝不把异步角色放在前置或后置阻塞路径上**。
+2. **Grok（专项审查 / 边界对抗单测 / 新模块预研助理）**：
+   - 负责高独立性专项：对已上线或关键模块做只读红队交叉审查、**新建独立文件**编写服务端极端边界/并发对抗单测（如 `tests/<专项>-edge.test.mjs`）、后续新模块（如 `applications`）前期数据结构摸底报告（`docs/fengqin/reports/`）及 `tools/diagnostics/` 诊断工具。
+   - 进度只追加写入 `docs/fengqin/进度_Grok.md`，不改既有核心业务源码与共享文件（除非主控单独锁定文件派单）。
+3. **Gemini（同事异地异步 / 日常巡检与低难度旁路工单）**：
+   - 协同同事不一定同时在线，严格从 `docs/fengqin/异步工单池.md` 自助认领**已上线稳定、边界自包含、随时可做且慢做也不卡主线**的独立工单（如：新建独立 `tests/e2e/<新名>.spec.mjs` 补齐边缘/移动端回归、全站多视口只读走查与线上公开体检报告 `docs/qa/`、远端历史分支核查、已冻结页面的锁单文件静态微调）。
+   - 进度只追加写入 `docs/fengqin/进度_Gemini.md`；**严禁**执行生产 D1/Cloudflare 写操作，**严禁**修改主线活跃业务文件或 `任务板.md` / `项目状态.md`。
 
 ## 分支与提交
 
 - `main`：可部署的稳定版本，只通过 PR 合入，由用户合并。
-- GPT 在 `codex/<主题>` 分支工作，Claude 在 `claude/<主题>` 分支工作，Antigravity 在 `antigravity/<主题>` 分支工作。每个分支都从最新 `main` 开出。
-- 每个 PR 必须通过：`npm run build && npm test && TEST_BUNDLE=1 npm test`；端到端冒烟测试建立后也必须通过。删除功能时，对应测试一并删除并在 PR 中列出，不要为了通过而跳过测试。
+- 分支前缀严格按角色区分：
+  - 主控 Antigravity：`antigravity/<主题>`
+  - GPT（Codex）：`codex/<主题>`
+  - Grok：`grok/<主题>`
+  - 同事 Gemini（异步工单）：`gemini/<主题>`
+  - Claude：`claude/<主题>`
+  每个分支都从最新 `main` 开出。
+- 每个 PR 必须通过：`npm run build && npm test && TEST_BUNDLE=1 npm test`；涉及前端或 E2E 的 PR 还必须通过对应 Playwright 测试。删除功能时，对应测试一并删除并在 PR 中列出，不要为了通过而跳过测试。
 - 提交信息用中文，说明改了什么、为什么。
 
 ## 构建与测试
 
-Node.js 24+。
+Node.js 24+（兼容含内置 `node:sqlite` 的 Node 22.23+）。
 
 ```sh
 npm run build
