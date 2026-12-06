@@ -57,6 +57,7 @@ const patterns = new RegExp(
     ID +
     "\\/fixed-rules)$",
 );
+const assistantPaths = /^(?:credits\/transactions|tools\/leads\/[a-zA-Z0-9_-]+(?:\/followups)?|data\/teachers\/[a-zA-Z0-9_-]+)$/;
 export function validateReadPaths(value) {
   if (!Array.isArray(value) || !value.length || value.length > 12)
     fail(400, "批量读取须包含 1–12 条路径");
@@ -64,7 +65,7 @@ export function validateReadPaths(value) {
     if (typeof path !== "string" || path.length > 2048 || /[\\#\s]/.test(path))
       fail(400, "无效读取路径");
     const pathname = path.split("?")[0];
-    if (!exact.has(pathname) && !patterns.test(pathname))
+    if (!exact.has(pathname) && !patterns.test(pathname) && !assistantPaths.test(pathname))
       fail(400, "路径不在只读白名单内");
   }
   return value;

@@ -105,3 +105,14 @@ test("0036 read-batch 学生视角动态路径精确校验",()=>{
   for(const path of ["c3/students/x/student-view/extra","c3/students/x/student-view#fragment","c3/students/x/student-view ","c3/students//student-view"])
     assert.throws(()=>validateReadPaths([path]));
 });
+
+test('0037 助手只读路径扩展与单独请求逐条一致，原权限不扩大',async()=>{
+ const f=await fixture();try {
+  const s={...await setup(f,1),f},lead=await request(s,'tools/leads','POST',{name:'助手测试线索',phone:'13900009999',stage:'new'});assert.equal(lead.status,200,lead.text);
+  const paths=['credits/transactions?student_id='+s.students[0],'tools/leads/'+lead.body.id,'tools/leads/'+lead.body.id+'/followups','data/teachers/'+s.teacher];
+  for(const token of [s.token,(await accountToken(s,['consultant'])).token]) {
+   const singles=await Promise.all(paths.map(p=>request(s,p,'GET',undefined,token))),batch=await request(s,'read-batch','POST',{paths},token);assert.equal(batch.status,200,batch.text);
+   for(let i=0;i<paths.length;i++){assert.equal(batch.body.results[i].status,singles[i].status);assert.deepEqual(batch.body.results[i].body,singles[i].body);}
+  }
+ }finally{f.restore();}
+});

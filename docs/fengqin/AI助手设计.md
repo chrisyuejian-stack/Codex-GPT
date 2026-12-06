@@ -14,7 +14,7 @@
 它只读数据、只提建议。所有写入都由员工在**现有表单抽屉**里确认后，自己点保存，走现有接口和现有权限。
 
 四条硬原则：
-1. **程序能算的不交给模型。** “今天先做”队列和“月结检查”的缺项都由程序计算，不占额度，没配密钥也能用。模型只负责整理和措辞。
+1. **程序能算的不交给模型。** “今天先做”队列和“月结检查”的缺项都由程序计算，计算本身不占额度；队列没配密钥也能用。P1 月检通过 `run` 调用模型解释，按 §5–6 需要密钥并计一次额度，不承诺另一个无密钥月检入口。模型只负责整理和措辞。
 2. **服务端只读，按当前账号的权限取数。** 工具取数全部通过 `read-batch` 的分发器 `dispatch` 实现，逐条按当前用户鉴权。用户本来看不到的数据，助手也看不到。
 3. **建议以卡片呈现，人点了才生效。** 采纳的含义是“打开已有抽屉并预填”，不提供一键直接写入。
 4. **引用只能指向真实数据。** 回答里的对象链接必须是本次工具确实返回过的 ID，否则服务端删掉。
@@ -90,7 +90,7 @@ P1 之外的内容本文只保留扩展点，不要求实现。
 
 ### 3.4 对话保存
 
-- 只存在浏览器 `sessionStorage`，每个账号最多 40 条消息。服务端**不保存对话原文**。
+- 只存在浏览器 `sessionStorage`，每个账号最多 40 条消息。服务端**不保存对话原文或明文回答**；仅为幂等重放保留两天 AES-GCM 加密的结果凭据，见 §6.5。
 - 每次请求只把最近 8 轮（16 条）发给服务端。
 - 退出登录时清空。
 
@@ -123,15 +123,15 @@ P1 之外的内容本文只保留扩展点，不要求实现。
 |---|---|---|---|---|
 | `my_brief` | 主管、教务、顾问 | `range`: `day` \| `week` | `teacher/today` 或 `c2/home`、`todo/inbox`、`todo/followups`、`schedule-next` | 今天 / 本周的课、未点名、要回访的线索、要续费的学员、风险提示；每项可点“去处理” |
 | `business_brief` | 主管 | `range`: `day` \| `week` \| `month` | `c3/report`、`c3/report/earned`、`c3/receipts`、`c3/leads-summary`、`todo/summary`、`finance/settlement` | 出勤与销课、确认收入与实收、线索漏斗与转化、续费与流失风险、月结进度；每项附“去看”链接 |
-| `month_close_check` | 主管 | `month`: `YYYY-MM`（默认上个月；若本月已过 25 日则为本月） | `finance/settlement`、`todo/inbox`（未点名类）、`c3/receipts`、`finance/payroll` | **缺项由程序计算**（未点名课数、未核对收款、课酬未确认、是否已锁月），模型只负责解释和排序；每条缺项都给“去处理” |
-| `lead_triage` | 主管、顾问（且有线索读权限） | `lead_id` 可选 | 有 `lead_id`：`tools/leads?id=` + 该线索的回访记录；没有：`tools/leads` + `c3/leads-summary` | 单条线索：历次回访摘要、意向判断、下一步建议、一段话术草稿，以及一张“记录回访”预填卡片。全部线索：分成“该跟没跟 / 快凉了 / 可转化”三组，每组最多 10 条 |
+| `month_close_check` | 主管 | `month`: `YYYY-MM`（默认上个月；若本月已过 25 日则为本月） | `finance/settlement`、`todo/inbox`（未点名类）、`c3/receipts`、`finance/payroll` | **缺项由程序计算**（未点名课数、未核对收款、课酬未确认、是否已锁月），最终计数/锁月状态由服务端渲染，模型不能覆盖；取不全显示无法完整核对。实际还复用 `c2/unchecked` 和 `todo/inbox?type=payment_check` 按月/类型核对；收款项标明为机构当前待核对数，课酬项为本月未确认老师数。处理入口用现有课表/财务页面 |
+| `lead_triage` | 主管、顾问（且有线索读权限） | `lead_id` 可选 | 有 `lead_id`：`tools/leads/:id` + 该线索的回访记录；没有：`tools/leads` + `c3/leads-summary` | 单条线索：历次回访摘要、意向判断、下一步建议、一段话术草稿，以及一张“记录回访”预填卡片。全部线索：分成“该跟没跟 / 快凉了 / 可转化”三组，每组最多 10 条 |
 | `followup_from_chat` | 主管、顾问 | `lead_id`（必填），`text`（粘贴的聊天记录，≤ 4000 字） | 读取该线索（确认可见） | 一张“记录回访”预填卡片：`channel`、`content`（摘要）、`next_followup`（建议日期） |
 
 角色校验规则：`action` 不在当前用户的 `status.actions` 中时返回 `403 assistant_action_forbidden`。
 
 ### 4.3 只读问答（`POST /api/assistant/chat`）
 
-使用 DeepSeek function calling，最多 6 轮工具调用。P1 工具见 §6.2。
+使用 DeepSeek function calling，最多 6 次工具执行（总数上限，不能用单轮批量调用绕过，最多 7 次模型往返）。P1 工具见 §6.2。
 
 典型问题示例：“这周有哪些线索该回访还没回访？”“王一然还剩几节课，大概什么时候用完？”“下周三下午有哪些课？”“上个月确认收入比前一个月多还是少？”
 
@@ -218,7 +218,7 @@ P1 之外的内容本文只保留扩展点，不要求实现。
 | `answer` | `{ "markdown": "…" }` | 最终回答（已换回真名、已过滤无效引用）。P1 一次性发送，不逐字流式 |
 | `cards` | `{ "cards": [Card, …] }` | 0–5 张建议卡片 |
 | `refs` | `{ "refs": [Ref, …] }` | 本次回答里出现、且通过核对的对象 |
-| `done` | `{ "request_id": "air_…", "quota": { … } }` | 正常结束，附最新额度 |
+| `done` | `{ "request_id": "air_…", "quota": { … } }` | 正常结束，首次附完成时当前日额度；重放保留原结果快照，实时额度读取 status |
 | `error` | `{ "code": "…", "message": "…" }` | 出错后流结束。错误码见 §5.6 |
 
 请求在**开始流之前**就能确定的错误（未登录、无权限、参数错误、额度用完、未配置密钥），直接返回普通 JSON 错误加 HTTP 状态码，不进入 SSE。
@@ -255,7 +255,7 @@ P1 之外的内容本文只保留扩展点，不要求实现。
   "target": { "type": "lead", "id": "lead_…" } }
 ```
 
-返回 `{ "ok": true }`。`request_id` 必须属于当前用户，否则返回 `404`。同一个 `(request_id, card_id, action)` 重复提交时幂等。
+返回 `{ "ok": true }`。`request_id` 必须属于当前用户，否则返回 `404`。同一个 `(request_id, card_id, action)` 重复提交时幂等。反馈的 UUID 幂等键同时在 ai_requests 保留两天哈希凭据，不占额度；重复三元组换 key 仍返回成功，新 key 也绑定该请求。服务端按 ai_usage 中已签发卡片元数据核验 card_id/kind/target，不能伪造反馈。
 
 ### 5.6 错误码
 
@@ -292,8 +292,8 @@ P1 之外的内容本文只保留扩展点，不要求实现。
   name: "get_lead",
   roles: ["supervisor", "consultant"],                // 再叠加 permissions.js 的模块权限
   description: "读取一条线索及其回访记录",
-  parameters: { type: "object", properties: { lead_id: { type: "string" } }, required: ["lead_id"] },
-  readPaths: (args) => [`tools/leads?id=${args.lead_id}`, `tools/leads/${args.lead_id}/followups`],
+  parameters: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+  readPaths: (args) => [`tools/leads/${args.id}`, `tools/leads/${args.id}/followups`],
   shape: (results) => …,                              // 裁剪字段、限制条数
   statusText: "正在读取线索回访记录…",
 }
@@ -312,7 +312,7 @@ P1 之外的内容本文只保留扩展点，不要求实现。
 | `search_students(q)` | 全部 P1 角色 | `c2/students?q=` |
 | `get_student(id, sections[])` | 全部 P1 角色 | `c2/students/:id`、`c2/students/:id/history`；`sections ∈ credits \| attendance \| reviews \| payments`，缴费部分仍受原接口财务权限限制 |
 | `search_leads(q?, status?)` | 主管、顾问 | `tools/leads` |
-| `get_lead(id)` | 主管、顾问 | `tools/leads?id=`、`tools/leads/:id/followups` |
+| `get_lead(id)` | 主管、顾问 | `tools/leads/:id`、`tools/leads/:id/followups` |
 | `get_schedule(from, to, teacher_id?)` | 全部 P1 角色 | `schedule?from=&to=`，跨度 ≤ 14 天 |
 | `get_finance_month(month)` | 主管 | `c3/report`、`c3/report/earned`、`c3/receipts`、`finance/settlement` |
 | `list_teachers()` | 全部 P1 角色 | `data/teachers`（只取姓名、科目、校区） |
@@ -321,11 +321,11 @@ P1 之外的内容本文只保留扩展点，不要求实现。
 
 ### 6.3 代号映射（D3）
 
-1. 服务端为每次请求建立一张临时映射表，只放在内存里、不落库：学员 → `学员S1`、`学员S2`…；线索 → `线索L1`…；老师 → `老师T1`…；员工 → `员工U1`…
+1. 服务端为每次请求建立一张临时映射表，只放在内存里、不落库（索引同样经当前用户鉴权的 dispatch 读取，每类最多 10 页；学生/线索/老师任一索引不可完整读取则不调用模型，以 `tool_error` 退回占用）：学员 → `学员S1`、`学员S2`…；线索 → `线索L1`…；老师 → `老师T1`…；员工 → `员工U1`…
 2. 工具结果发给模型前：把姓名、昵称字段替换为代号；把 `phone`、`parent_phone`、`email`、证件号等字段**整个删掉**；自由文本字段（回访内容、备注、点评）先用 `privateSafe` 遮盖手机号和邮箱，再把映射表中已知的姓名替换成代号。
 3. 用户输入发给模型前：按本机构学员、线索、老师的姓名（取长度 ≥ 2 的名字，长的优先匹配）把出现的姓名替换成代号，并预先放进映射表。因此用户说“王一然”，模型看到的是“学员S1”，并能用 `get_student` 查到对应对象。
    - 模型调用工具时传的是代号（例如 `get_student({ id: "S1" })`）。服务端负责把代号翻译回真实 ID；遇到不认识的代号，按“不存在”处理。
-4. 模型输出返回给前端前：代号替换回真名；`[[S1]]` 这种引用写法转成 `refs` 并核对；没出现在映射表里的代号或 ID 一律删除。
+4. 模型输出返回给前端前：代号替换回真名；`[[S1]]` 这种引用写法转成 `refs` 并核对；没出现在映射表里、或没有在本次实际送给模型的工具/上下文结果里出现的代号或 ID 一律删除；裁剪掉的对象不成为引用。
 5. **已知局限**（写进界面提示）：用户在自由文本里写的、机构库里没有的姓名、称呼或昵称，会原样发给模型。
 
 ### 6.4 提示词协议
@@ -337,9 +337,9 @@ P1 之外的内容本文只保留扩展点，不要求实现。
 ### 6.5 额度、审计与超时
 
 - 每次 `run` / `chat` 请求占 1 次额度（按 `depth` 选档），不按工具轮数计；失败时退回。沿用 `ai_quota_daily` / `ai_quota_holds` 的原子占用逻辑。
-- `ai_usage` 每次记录一条：`tool = "assistant"`；`action` 为动作名或 `chat`；记录调用过的工具名列表、token 数、耗时、成功或失败。问题原文**只存哈希**，回答**不存**。
+- `ai_usage` 每次记录一条：`tool = "assistant"`；`action` 为动作名或 `chat`；记录调用过的工具名列表、token 数、耗时、成功或失败。问题原文**只存 SHA-256 哈希**，回答**不存明文**。`ai_usage.tools_json/input_hash/assistant_cards` 分别保存工具名、输入哈希、卡片 id/kind/target 元数据，不保存卡片文案。为保证幂等重放，结果以 FIELD_KEY 的 AES-GCM 加密并绑定机构/用户/请求，仅保留在在线 ai_requests 的两天凭据中；全量加密备份可能包含当时密文，按原备份保留期管理。
 - 超时：快速档总时长 45s，深度档 90s，单次模型调用沿用现有超时；最大输出 token 沿用 4096 / 8192。
-- 测试时可以通过环境注入替换模型调用，沿用现有 AI 单测的模拟方式，用于离线评测和 E2E。
+- 测试时可以通过环境 `AI_PROVIDER(request)` 注入替换模型调用（返回 `{content,tool_calls?,tokens?}`），沿用现有 AI 单测的模拟方式，用于离线评测和 E2E。
 
 ### 6.6 迁移 `0037_assistant_feedback.sql`（已占号）
 
@@ -358,6 +358,10 @@ CREATE TABLE assistant_feedback (
   UNIQUE(tenant_id,request_id,card_id,action)
 );
 CREATE INDEX assistant_feedback_by_time ON assistant_feedback(tenant_id,created_at);
+ALTER TABLE ai_usage ADD COLUMN tools_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE ai_usage ADD COLUMN input_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_usage ADD COLUMN assistant_cards TEXT NOT NULL DEFAULT '[]';
+CREATE INDEX ai_usage_assistant_request ON ai_usage(tenant_id,request_id,user_id);
 ```
 
 - 纳入全量备份：`backupTables` 增加该表，`FULL_BACKUP_VERSION` 升到 37，版本 36 及以前的备份恢复时明确拒绝（与 0036 的做法一致）。
@@ -404,3 +408,7 @@ CREATE INDEX assistant_feedback_by_time ON assistant_feedback(tenant_id,created_
 
 前端主体由 Antigravity 负责。如果用户另派模型分担，可以只认领以下与主体互不冲突的单文件任务，并在任务板上登记锁定：
 - `src/tenant/fq-assistant-md.js`：安全 Markdown 子集渲染器（纯函数，输入字符串，输出 DOM 节点），附 `tests/assistant-md.test.mjs`。
+
+### GPT 实施同步（2026-12-06）
+
+上述澄清在实现前先登记于 `接口变更.md`。P1 `followup_from_chat` 只返回该线索的一张合法回访预填卡片；模型未提供可用卡片时按模型错误退回额度。read-batch 的助手专用只读扩展单列校验，原有前后端精确名单与动态正则不变。

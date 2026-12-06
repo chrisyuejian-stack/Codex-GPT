@@ -294,8 +294,10 @@ const worker = {
   async scheduled(controller, env, ctx) {
     const tenant = await fixedTenant(env);
     if (!tenant) return;
-    if (controller.cron === "0 19 * * *")
+    if (controller.cron === "0 19 * * *") {
+      await repo(env,tenant.id).assistantCleanup(controller.scheduledTime);
       await startBackup(env, controller.scheduledTime);
+    }
     try {
       if (controller.cron === "*/5 * * * *") {
         await repo(env, tenant.id).aiCleanup(controller.scheduledTime);

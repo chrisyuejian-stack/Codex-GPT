@@ -2,7 +2,7 @@ import { viewOptions } from "./student-view-options.js";
 import { campusTags } from "./campus-scope.js";
 import { backupTables } from "./backup-model.js";
 import { b64, unb64, bytes, textBytes, sha, fail, now, normalizeFormat } from "./core.js";
-export const FULL_BACKUP_VERSION = 36;
+export const FULL_BACKUP_VERSION = 37;
 export const MAX_FULL_BACKUP_BYTES = 16 * 1024 * 1024;
 export const fullBackupTables = Object.fromEntries(
   Object.entries(backupTables).filter(
@@ -131,7 +131,7 @@ export async function validateFullPayload(payload, env, tenantId) {
   )
     fail(
       422,
-      "备份数据库版本不兼容，当前仅支持0036结构",
+      "备份数据库版本不兼容，当前仅支持0037结构",
       "backup_version_mismatch",
     );
   if (payload.tenant_id !== tenantId)
@@ -212,6 +212,18 @@ export async function validateFullPayload(payload, env, tenantId) {
   }
   for (const teacher of payload.tables.teachers) {
     try { const tags=JSON.parse(teacher.campuses); if(JSON.stringify(campusTags(tags))!==JSON.stringify(tags)) throw Error(); } catch { fail(422,"备份老师校区标签无效","invalid_backup"); }
+  }
+  for (const usage of payload.tables.ai_usage) {
+    try {
+      const tools=JSON.parse(usage.tools_json),cards=JSON.parse(usage.assistant_cards);
+      if(!Array.isArray(tools)||tools.length>50||tools.some(t=>typeof t!=='string'||!/^[a-z_]{1,64}$/.test(t))||!Array.isArray(cards)||cards.length>5||typeof usage.input_hash!=='string'||(usage.input_hash&&unb64(usage.input_hash).length!==32))throw Error();
+      for(const c of cards)if(!c||typeof c.id!=='string'||c.id.length>64||!['open','prefill','copy'].includes(c.kind)||(c.target&&(!['student','lead','teacher','employee'].includes(c.target.type)||typeof c.target.id!=='string')))throw Error();
+    } catch {fail(422,'助手审计元数据无效','invalid_backup');}
+  }
+  for (const f of payload.tables.assistant_feedback) {
+    const usage=payload.tables.ai_usage.find(u=>u.request_id===f.request_id&&u.user_id===f.user_id&&u.tool==='assistant'&&u.result==='ok');
+    const target=f.target_type===null&&f.target_id===null?null:{type:f.target_type,id:f.target_id};
+    if(!usage||!payload.tables.users.some(u=>u.id===f.user_id)||!['adopted','dismissed','saved','copied'].includes(f.action)||!JSON.parse(usage.assistant_cards).some(c=>c.id===f.card_id&&c.kind===f.card_kind&&JSON.stringify(c.target??null)===JSON.stringify(target)))fail(422,'助手反馈归属或卡片不存在','invalid_backup');
   }
   for (const u of payload.tables.users) {
     let roles;

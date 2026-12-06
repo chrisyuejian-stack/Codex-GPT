@@ -56,6 +56,7 @@ test("0029 在外键开启且存在方案/推广子记录时删除模块，保�
   f.db.raw.exec("CREATE TABLE app_instance(id TEXT PRIMARY KEY,tenant_id TEXT,initialized_at INTEGER);CREATE TABLE app_state(id TEXT PRIMARY KEY,value TEXT);ALTER TABLE ai_settings ADD COLUMN configured INTEGER NOT NULL DEFAULT 0;ALTER TABLE lessons ADD COLUMN unit_minutes INTEGER;ALTER TABLE schedule_templates ADD COLUMN unit_minutes INTEGER;");
   // 当前服务层的新增列仅作夹具兼容；0029 本身和删除/保留断言不变。
   f.db.raw.exec(await readFile("migrations/0036_student_view_and_external_consultant.sql", "utf8"));
+  f.db.raw.exec(await readFile("migrations/0037_assistant_feedback.sql", "utf8"));
   try {
     const s = await setup(f, 1, "remove-migration"),
       db = f.db.raw,
