@@ -190,3 +190,4 @@ await expect(page.locator('.ui-sheet')).toHaveCount(0);
 - 第一轮源码/打包均422/422、零失败零跳过。最后复核补正北京午夜的助手额度展示：计费继续归预占日，done首次展示当前日，重放保持原快照；已新增跨日回归。该修正只涉及助手包装层，不改原AI，最终完整门禁重新运行后记录。
 - 最终冻结版本验证（Node v24.22.1）：`npm run build` 通过；`npm test` **423/423**、`TEST_BUNDLE=1 npm test` **423/423**，均0失败/0跳过；`npm run test:migrations:preflight` **37项通过**，85表/4视图/65索引/70触发器，foreign_key_check=0、integrity=ok。新增跨日用例与旧AI用例均在两套完整门禁中通过。未删除测试文件、未跳过或放宽任何既有业务断言。
 - 本轮全部模型验证均为离线 AI_PROVIDER 或模拟 DeepSeek HTTP；未使用真实密钥、未验证线上AI效果、未部署。Antigravity 请重点联调五条新路由、fetch POST SSE、lead_followup 预填/保存后的反馈、无密钥队列及「库外姓名可能原样发送」提示，并先演练/应用0037后更新 Pages 与备份Worker，再导出37基线备份。共享文档修改仅接口变更、唯一设计稿与本进度，不改前端、任务板或项目状态。
+- 已推送 [PR #60：枫琴助手只读 API、代号脱敏与0037反馈审计](https://github.com/chrisyuejian-stack/Codex-GPT/pull/60)，目标 main，已同步契约 PR #57，当前无合并冲突。由 Antigravity 接手审查与联调；GPT 本轮未部署、未执行生产迁移。
