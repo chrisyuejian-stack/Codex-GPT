@@ -1,3 +1,4 @@
+import { assistantApi, assistantPath } from "./assistant.js";
 import { studentViewApi } from "./student-view.js";
 import { effectiveStudentView } from "./student-view-options.js";
 import { externalConsultantApi } from "./external-consultant.js";
@@ -198,6 +199,7 @@ const tenantAuthenticatedApi = (path) =>
   fullBackupPath(path) || todoInboxPath(path) || todoActionsPath(path) ||
   toolSettingsPath(path) ||
   aiPath(path) ||
+  assistantPath(path) ||
   feedbackPath(path) ||
   ["/api/read-batch", "/api/schedule-templates", "/api/settings/ai"].includes(
     path,
@@ -348,6 +350,7 @@ async function tenantApi(req, env, resolved, url, context) {
   if (!tenantAuthenticatedApi(path)) return neutral404();
   let user = context?.user ?? (await authenticate(req, env, t, base, resolved));
   const policy = context?.policy ?? (await r.policy());
+  if(assistantPath(path) && (!user.roles.some(x=>['supervisor','academic','consultant'].includes(x)) || !can(user,policy,'ai','use'))) fail(403,'没有枫琴助手权限','assistant_forbidden');
   if (
     user.roles.includes("student") &&
     !["GET", "HEAD"].includes(req.method) &&
@@ -382,6 +385,13 @@ async function tenantApi(req, env, resolved, url, context) {
   const studentView = await studentViewApi(req,env,resolved,user,policy,
     (child, studentUser) => tenantApi(child, env, {...resolved,relative:new URL(child.url).pathname},new URL(child.url), {user:studentUser,policy}));
   if (studentView !== undefined) return studentView;
+  const assistant=await assistantApi(req,env,resolved,user,policy,url,
+    async (child) => {
+      const childUrl=new URL(child.url);
+      try {return await normalizeResponse(await tenantApi(child,env,{...resolved,relative:childUrl.pathname},childUrl,{user,policy}),env);}
+      catch(e) {return normalizeResponse(errorResponse(e,env,childUrl),env);}
+    });
+  if(assistant!==undefined)return assistant;
   const actionResult=await todoActionsApi(req,env,resolved,user,policy,url);
   if(actionResult!==undefined)return actionResult;
   const inboxResult=await todoInboxApi(req,env,resolved,user,policy,url);

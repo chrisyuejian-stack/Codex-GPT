@@ -104,7 +104,7 @@ test("全量备份：密码派生AES-GCM、随机盐/IV、完整表/哈希/设�
       Object.keys(fullBackupTables).sort(),
     );
     assert.ok(!("sessions" in payload.tables));
-    assert.equal(payload.migration_version, 36);
+    assert.equal(payload.migration_version, 37);
     assert.equal(file.version, 1);
     for (const [name, rows] of Object.entries(payload.tables))
       assert.equal(payload.counts[name], rows.length);
@@ -667,7 +667,7 @@ test("恢复预览逐表对比当前行数和差值，文件内行数不匹配�
     const file = await exportFile(s);
     ok(await request(s, "data/students", "POST", { name: "预览前新增" }));
     const result = ok(await preview(s, file), 201);
-    assert.equal(result.migration_version, 36);
+    assert.equal(result.migration_version, 37);
     assert.equal(result.current_counts.students, 3);
     assert.deepEqual(result.comparison.students, {
       backup: 2,
@@ -682,7 +682,7 @@ test("恢复预览逐表对比当前行数和差值，文件内行数不匹配�
     payload.migration_version = 33;
     const denied = await preview(s, await passwordSeal(payload, PASSWORD));
     ok(denied, 422);
-    assert.match(denied.body.message, /0036/);
+    assert.match(denied.body.message, /0037/);
   }));
 
 test("不补课决定进入全量备份并整体恢复，恢复不会残留更新后的决定", () =>
@@ -733,7 +733,7 @@ test('0036 显示覆盖、外部顾问校区、老师标签加密全量导出恢
   ok(await request(s,'data/teachers/'+s.teacher,'PATCH',{version:1,campuses:['杭州','线上']}));
   const ext=ok(await request(s,'accounts','POST',{name:'杭州顾问',phone:'13812349999',roles:['external_consultant'],scope_campus:'杭州'}),201);
   const file=await exportFile(s),payload=await passwordOpen(file,PASSWORD);
-  assert.equal(payload.migration_version,36);
+  assert.equal(payload.migration_version,37);
   assert.deepEqual(JSON.parse(payload.tables.students.find(r=>r.id===student).view_options),options);
   assert.deepEqual(JSON.parse(payload.tables.teachers.find(r=>r.id===s.teacher).campuses),['杭州','线上']);
   assert.equal(payload.tables.users.find(r=>r.id===ext.id).scope_campus,'杭州');

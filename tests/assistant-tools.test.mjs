@@ -1,0 +1,301 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AssistantAliases } from "../src/server/assistant-alias.js";
+import {
+  assistantTools,
+  callTool,
+  takeToolData,
+  AssistantReadIO,
+} from "../src/server/assistant-tools.js";
+import { filterAssistantOutput } from "../src/server/assistant-output.js";
+import { sortQueue, assistantQueue } from "../src/server/assistant-queue.js";
+import {
+  closeFacts,
+  closeMarkdown,
+  defaultCloseMonth,
+} from "../src/server/assistant-actions.js";
+import { validateReadPaths } from "../src/server/read-batch.js";
+const policy = {
+  modules: Object.fromEntries(
+    [
+      "students",
+      "leads",
+      "settings",
+      "home",
+      "reports",
+      "packages",
+      "tuition",
+      "schedule",
+      "ai",
+    ].map((k) => [k, true]),
+  ),
+  settings: {},
+  rights: [],
+};
+const ctx = (role = "supervisor") => ({
+  user: { id: "u", roles: [role] },
+  policy,
+  aliases: new AssistantAliases(),
+  called: [],
+  status: () => {},
+  bytes: 0,
+});
+
+test("工具结果12KiB、总48KiB、50行限制；被裁剪对象不能变成引用，越界查询不分发", async () => {
+  const c = ctx(),
+    rows = [];
+  for (let i = 1; i <= 60; i++) {
+    const id = "stu_" + String(i).padStart(24, "0");
+    c.aliases.add("student", id, "学生测试" + i);
+    rows.push({ id, name: "学生测试" + i, note: "长".repeat(2000) });
+  }
+  const first = takeToolData({ items: rows }, c);
+  assert.ok(Buffer.byteLength(JSON.stringify(first)) <= 12 * 1024);
+  assert.ok(first.items.length <= 50);
+  const seen = new Set(c.aliases.seen);
+  assert.ok(seen.size > 0 && seen.size < 50);
+  assert.ok(!seen.has("S60"));
+  for (let i = 0; i < 12; i++) takeToolData({ items: rows }, c);
+  assert.ok(c.bytes <= 48 * 1024);
+  assert.ok(!c.aliases.seen.has("S60"));
+  let dispatched = 0;
+  c.io = {
+    read: async () => {
+      dispatched++;
+      return { items: [] };
+    },
+  };
+  for (const [name, args] of [
+    ["get_schedule", { from: "2026-12-01", to: "2027-01-01" }],
+    ["get_student", { id: "S999" }],
+    ["nonexistent", {}],
+  ])
+    assert.deepEqual(await callTool(name, args, c), {
+      error: "无权限或不存在",
+    });
+  assert.equal(dispatched, 0);
+  const blocked = ctx("consultant");
+  blocked.io = c.io;
+  assert.deepEqual(
+    await callTool("get_finance_month", { month: "2026-12" }, blocked),
+    { error: "无权限或不存在" },
+  );
+  for (const path of [
+    "credits/transactions?student_id=stu_0123456789abcdef01234567",
+    "tools/leads/rec_0123456789abcdef01234567",
+    "tools/leads/rec_0123456789abcdef01234567/followups",
+    "data/teachers/rec_0123456789abcdef01234567",
+  ])
+    validateReadPaths([path]);
+  for (const path of [
+    "tools/leads/x/followups/evil",
+    "data/teachers/x/contact",
+    "credits/transactions/anything",
+  ])
+    assert.throws(() => validateReadPaths([path]));
+  const io = new AssistantReadIO(
+    new Request("https://school.test/api/assistant/chat"),
+    () => {
+      throw Error("must not dispatch");
+    },
+  );
+  await assert.rejects(() => io.read("backups"));
+});
+
+test("卡片种类/日期/表单/路由/目标白名单，错误卡片不污染refs，库内未读取姓名与代号剔除", () => {
+  const c = ctx(),
+    known = c.aliases.add("lead", "rec_0123456789abcdef01234567", "李子晴");
+  c.aliases.add("student", "stu_0123456789abcdef01234567", "王一然");
+  c.aliases.seen.add(known.code);
+  const input = {
+    cards: [
+      {
+        id: "card_wrong",
+        kind: "prefill",
+        title: "[[L1]]",
+        form: "evil",
+        target: { type: "lead", id: "L1" },
+        fields: { channel: "wechat", content: "x" },
+      },
+      {
+        id: "card_old",
+        kind: "prefill",
+        title: "过期",
+        form: "lead_followup",
+        target: { type: "lead", id: "L1" },
+        fields: { channel: "phone", content: "x", next_followup: "2000-01-01" },
+      },
+      {
+        id: "card_url",
+        kind: "open",
+        title: "恶意跳转",
+        route: "javascript:alert(1)",
+      },
+      {
+        id: "card_copy",
+        kind: "copy",
+        title: "话术",
+        text: "请核对 [[L1]] 的情况",
+      },
+    ],
+  };
+  const output = filterAssistantOutput(
+    "王一然 [[S1]] [[S999]]\n```cards\n" + JSON.stringify(input) + "\n```",
+    c,
+  );
+  assert.deepEqual(
+    output.cards.map((x) => x.id),
+    ["card_copy"],
+  );
+  assert.equal(output.refs.length, 1);
+  assert.equal(output.refs[0].id, known.id);
+  assert.ok(!output.markdown.includes("王一然"));
+  assert.ok(!output.markdown.includes("S1"));
+  assert.ok(output.cards[0].text.includes("李子晴"));
+  const none = filterAssistantOutput(
+    "无需引用\n```cards\n" +
+      JSON.stringify({ cards: [input.cards[0]] }) +
+      "\n```",
+    c,
+  );
+  assert.deepEqual(none.refs, []);
+  c.requiredTarget = "different";
+  assert.deepEqual(
+    filterAssistantOutput(
+      "内容\n```cards\n" +
+        JSON.stringify({
+          cards: [{ ...input.cards[0], form: "lead_followup" }],
+        }) +
+        "\n```",
+      c,
+    ).cards,
+    [],
+  );
+});
+
+test("今天先做按类别/逾期稳定排序并限20，完整计数独立；财务只主管，读取不依赖模型", async () => {
+  const rows = Array.from({ length: 30 }, (_, i) => ({
+    id: "attendance:" + i,
+    rank: i % 6,
+    due: "2026-12-" + String((i % 28) + 1).padStart(2, "0"),
+    title: "t",
+  }));
+  const sorted = sortQueue(rows);
+  assert.equal(sorted.length, 20);
+  assert.ok(!Object.hasOwn(sorted[0], "rank"));
+  const paths = [],
+    mk = (type, id, due, group) => ({
+      type,
+      id,
+      title: id,
+      reason: "已过期",
+      group,
+      due_at: due,
+      effective_due_at: due,
+      primary_action: { id, student_id: "s", lesson_id: "l" },
+    });
+  const io = {
+    read: async (path) => {
+      paths.push(path);
+      const kind = new URL("https://school.test/" + path).searchParams.get(
+        "type",
+      );
+      return {
+        counts: Object.fromEntries(
+          [
+            "attendance",
+            "lead_followup",
+            "renewal",
+            "makeup",
+            "payment_check",
+          ].map((k) => [k, { active: 31 }]),
+        ),
+        items:
+          kind === "attendance"
+            ? [
+                mk(kind, "late", "2026-12-01", "overdue"),
+                mk(kind, "early", "2026-11-01", "overdue"),
+              ]
+            : kind === "lead_followup"
+              ? [
+                  mk(kind, "today", "2026-12-06", "today"),
+                  mk(kind, "overdue", "2026-12-02", "overdue"),
+                  mk(kind, "future", "2099-01-01", "later"),
+                ]
+              : kind
+                ? [mk(kind, kind, "2026-12-06", "today")]
+                : [],
+      };
+    },
+  };
+  const result = await assistantQueue(io, { roles: ["supervisor"] }, policy);
+  assert.deepEqual(
+    result.items.slice(0, 4).map((x) => x.id),
+    [
+      "attendance:early",
+      "attendance:late",
+      "lead_followup:overdue",
+      "lead_followup:today",
+    ],
+  );
+  assert.equal(result.totals.attendance, 31);
+  assert.ok(!result.items.some((x) => x.id === "lead_followup:future"));
+  const restricted = await assistantQueue(
+    io,
+    { roles: ["consultant"] },
+    policy,
+  );
+  assert.equal(restricted.totals.payment_check, 0);
+  assert.ok(!restricted.items.some((x) => x.kind === "payment_check"));
+});
+
+test("月结事实按来源计数、月份过滤；模型不参与缺项，未知数据不伪装成零", async () => {
+  const c = ctx();
+  c.io = {
+    read: async (path) =>
+      path.startsWith("finance/settlement")
+        ? { record: { locked: 0 } }
+        : path.startsWith("finance/payroll")
+          ? { locked: false, items: [{ id: "t1" }, { id: "t2" }] }
+          : { metrics: { unresolved: 100 } },
+    pages: async (path) =>
+      path.startsWith("c2/unchecked")
+        ? [
+            { start_at: "2026-11-01T09:00" },
+            { start_at: "2026-12-01T09:00" },
+            { start_at: "2026-12-05T09:00" },
+          ]
+        : [
+            { subtype: "payment" },
+            { subtype: "price" },
+            { subtype: "payment" },
+          ],
+  };
+  const facts = await closeFacts("2026-12", c);
+  assert.deepEqual(facts, {
+    month: "2026-12",
+    unchecked_lessons: 2,
+    unresolved_payments: 2,
+    unconfirmed_payroll: 2,
+    locked: false,
+  });
+  assert.match(closeMarkdown(facts), /未点名课程：2/);
+  c.io.pages = async () => {
+    throw Error();
+  };
+  const unavailable = await closeFacts("2026-12", c);
+  assert.equal(unavailable.unchecked_lessons, null);
+  assert.match(closeMarkdown(unavailable), /无法完整核对/);
+  assert.equal(
+    defaultCloseMonth(Date.parse("2026-12-25T12:00:00+08:00")),
+    "2026-11",
+  );
+  assert.equal(
+    defaultCloseMonth(Date.parse("2026-12-26T12:00:00+08:00")),
+    "2026-12",
+  );
+  assert.equal(
+    defaultCloseMonth(Date.parse("2027-01-01T00:00:00+08:00")),
+    "2026-12",
+  );
+});

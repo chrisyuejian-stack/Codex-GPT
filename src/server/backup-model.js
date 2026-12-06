@@ -1345,3 +1345,6 @@ backupTables.lead_followups={tenant:true,pk:['tenant_id','id'],columns:['tenant_
 backupTables.students.columns.push('view_options');
 backupTables.users.columns.push('scope_campus');
 backupTables.teachers.columns.push('campuses');
+
+backupTables.assistant_feedback={tenant:true,pk:['tenant_id','id'],columns:['tenant_id','id','user_id','request_id','card_id','card_kind','action','target_type','target_id','created_at']};
+backupTables.ai_usage.columns.push('tools_json','input_hash','assistant_cards');
