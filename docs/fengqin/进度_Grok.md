@@ -49,3 +49,11 @@
 - §6.3 已知局限：机构名册里没有的姓名、称呼会原样发给模型。测试只约束名册内的姓名。
 
 GPT 合入 `codex/assistant-api` 后请重跑本文件；跳过消失且断言变红，就是要修的实现缺口，不要为了变绿去改这些断言。
+
+## 2026-12-06 GK-04 复跑（助手已合入 main）
+
+- 将 `grok/gk-04` 变基到最新 `origin/main`（`fb95075`，含 PR #58–#64；脱敏修复在 `32dc0f6`）。无冲突。仍只改红队测试和本文件。
+- 去掉 `GK-04-GAP-ASSISTANT-ROUTES-UNMOUNTED`。主管 `GET /api/assistant/status` 已不再是 404，契约用例全部实跑。
+- `feedbackIsolation` 的模拟模型现在返回真实卡片 `{ id: "card_1", kind: "copy", title: "草稿", text: "测试草稿" }`。断言 SSE 卡片、`ai_usage.assistant_cards` 为 `[{id,kind}]`、主管反馈 200 且重复幂等、伪造 `card_id` 与他人 `request_id` 为 404。
+- 门禁：`npm run build` 通过；`npm test` 与 `TEST_BUNDLE=1 npm test` 均为 444 项、444 通过、0 失败、0 跳过。
+- 本轮没有剩余跳过。`GK-04-GAP-TOOL-CALL-SHAPE` 与 `GK-04-GAP-DENIAL-CODE` 都没有触发：越权工具回传了「无权限或不存在」，外部顾问和学员写请求的 `code` 是 `assistant_forbidden`。

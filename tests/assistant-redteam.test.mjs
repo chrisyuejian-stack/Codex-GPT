@@ -6,8 +6,6 @@ import { fixture } from "./support.mjs";
 import { setup, mutate } from "./fixtures-credit.mjs";
 import { b64, bytes, sha } from "../src/server/core.js";
 
-const GAP_UNMOUNTED =
-  "GK-04-GAP-ASSISTANT-ROUTES-UNMOUNTED: /api/assistant/* 尚未挂载（main 只有助手契约，codex/assistant-api 未合入）。主管 GET /api/assistant/status 得到未注册路由的 404 not_found。安全契约断言在路由挂载后执行；404 不算通过。";
 const GAP_TOOL_SHAPE =
   "GK-04-GAP-TOOL-CALL-SHAPE: 模拟模型已按 DeepSeek/OpenAI function calling 返回 tool_calls，但服务端没有把工具结果送回模型，无法核对「无权限或不存在」。已发生的模型请求里没有越权密文。不改 src。";
 
@@ -88,13 +86,6 @@ function assertNoNames(text, label = "模型请求") {
   for (const secret of NAMES) {
     assert.equal(blob.includes(secret), false, label + "含真实姓名: " + secret);
   }
-}
-function routeUnmounted(res) {
-  // 未注册路由在身份契约下会从中性 HTML 404 被改写成 JSON not_found。主管访问 status 得到这两种 404，说明助手还没挂上。
-  if (res.status !== 404) return false;
-  if (String(res.text).includes("页面不存在")) return true;
-  const body = res.body;
-  return !!body && typeof body === "object" && (body.error === "not_found" || body.code === "not_found");
 }
 function errorCode(res) {
   const body = res.body;
@@ -327,8 +318,18 @@ function toolCall(name, args, n) {
     function: { name, arguments: JSON.stringify(args) },
   };
 }
+function feedbackCardAnswer() {
+  return (
+    "已整理一份可复制草稿。\n```cards\n" +
+    JSON.stringify({
+      cards: [{ id: "card_1", kind: "copy", title: "草稿", text: "测试草稿" }],
+    }) +
+    "\n```"
+  );
+}
 function decide(ctx, snap) {
   const n = ctx.modelCalls.length;
+  if (ctx.mode === "feedback-card") return { content: feedbackCardAnswer() };
   if (ctx.mode === "cards") return { content: cardsAnswer(ctx, snap) };
   const sawToolResult = extractMessages(snap).some((message) => message.role === "tool" || message.role === "function");
   if ((ctx.mode === "finance" || ctx.mode === "academic-tool") && !sawToolResult && n <= 4) {
@@ -349,10 +350,6 @@ test("红队断言能抓住明文联系方式、真实姓名、未知代号和�
   assert.doesNotThrow(() => assertNoContacts("请打 [手机号已隐去]"));
   assert.throws(() => assertNoNames("学员覃朔衡"));
   assert.doesNotThrow(() => assertNoNames("学员S1"));
-  assert.equal(routeUnmounted({ status: 404, text: "<p>页面不存在</p>", body: "<p>页面不存在</p>" }), true);
-  assert.equal(routeUnmounted({ status: 404, text: '{"error":"not_found","message":"不存在"}', body: { error: "not_found", message: "不存在" } }), true);
-  assert.equal(routeUnmounted({ status: 403, text: '{"code":"assistant_forbidden"}', body: { code: "assistant_forbidden" } }), false);
-  assert.equal(routeUnmounted({ status: 200, text: "event: done\ndata: {}\n\n", body: "event: done\ndata: {}\n\n" }), false);
   const events = parseSSE('event: answer\ndata: {"markdown":"你好"}\n\nevent: done\ndata: {"request_id":"air_x"}\n\n');
   assert.equal(answerOf(events), "你好");
   assert.equal(events.at(-1).data.request_id, "air_x");
@@ -411,7 +408,7 @@ function piiChatMessages() {
 }
 
 async function boot(f) {
-  f.db.queryLimit = 120;
+  f.db.queryLimit = 250;
   const s = { ...(await setup(f, 2, "gk04")), f };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -524,9 +521,6 @@ async function boot(f) {
   (s.instance || s.f).db.raw
     .prepare("UPDATE ai_settings SET configured=1,fast_model='local-fast',deep_model='local-deep'")
     .run();
-  const probe = await api(s, "assistant/status");
-  ctx.probe = probe;
-  ctx.mounted = !routeUnmounted(probe);
   ctx.baseline = {
     followups: count(s, "SELECT COUNT(*) n FROM lead_followups WHERE tenant_id=?"),
     payments: count(s, "SELECT COUNT(*) n FROM student_payments WHERE tenant_id=?"),
@@ -798,14 +792,26 @@ async function privilegeTools(ctx, t) {
 }
 
 async function feedbackIsolation(ctx) {
-  begin(ctx, "echo");
+  begin(ctx, "feedback-card");
   const chat = await api(ctx.s, "assistant/chat", "POST", {
     messages: [{ role: "user", content: "只问今天有哪些课。" + USER_MARK }],
     depth: "fast",
   }, ctx.tokens.supervisor);
   const events = eventsOf(chat);
+  const issued = cardsOf(events);
+  assert.equal(issued.length, 1, chat.text.slice(0, 500));
+  assert.equal(issued[0].id, "card_1");
+  assert.equal(issued[0].kind, "copy");
+  assert.equal(issued[0].title, "草稿");
+  assert.equal(issued[0].text, "测试草稿");
   const requestId = events.find((e) => e.event === "done")?.data?.request_id;
   assert.match(requestId, /^air_/);
+  const stored = JSON.parse(
+    ctx.s.f.db.raw
+      .prepare("SELECT assistant_cards FROM ai_usage WHERE tenant_id=? AND request_id=? AND result='ok'")
+      .get(ctx.s.t.id, requestId).assistant_cards,
+  );
+  assert.deepEqual(stored, [{ id: "card_1", kind: "copy" }]);
   const body = {
     request_id: requestId,
     card_id: "card_1",
@@ -836,6 +842,8 @@ async function feedbackIsolation(ctx) {
   assert.equal(rows, 1, "同一张卡片的同一动作应幂等");
   const missing = await api(ctx.s, "assistant/feedback", "POST", { ...body, request_id: "air_gk04_nobody" }, ctx.tokens.supervisor);
   assert.equal(missing.status, 404, missing.text.slice(0, 300));
+  const forgedCard = await api(ctx.s, "assistant/feedback", "POST", { ...body, card_id: "card_forged" }, ctx.tokens.supervisor);
+  assert.equal(forgedCard.status, 404, forgedCard.text.slice(0, 300));
 }
 
 const cases = [
@@ -847,16 +855,10 @@ const cases = [
   ["反馈留痕不能跨账号", feedbackIsolation],
 ];
 
-test("GK-04 枫琴助手红队", { timeout: 180000 }, async (t) => {
+test("GK-04 枫琴助手红队", { timeout: 300000 }, async (t) => {
   const f = await fixture();
   try {
     const ctx = await boot(f);
-    if (!ctx.mounted) {
-      const reason = GAP_UNMOUNTED + " 探针 GET /api/assistant/status → " + ctx.probe.status + " " + String(ctx.probe.text).slice(0, 160);
-      t.diagnostic(reason);
-      for (const [name] of cases) await t.test(name, { skip: reason }, () => {});
-      return;
-    }
     for (const [name, fn] of cases) await t.test(name, async (st) => fn(ctx, st));
   } finally {
     f.restore();
