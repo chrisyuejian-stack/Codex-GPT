@@ -7,12 +7,12 @@
 | 类型 | 名称 | 说明 |
 |---|---|---|
 | Pages | `fengqin-crm-prod` | 站点，正式地址 https://edu.fantasmearts.com（腾讯云 DNS：`edu` CNAME → `fengqin-crm-prod.pages.dev`）；`pages.dev` 地址因 APP_HOST 限制返回 404 |
-| D1 | `fengqin-crm-prod`（f4eaf652-ce6d-4098-909b-0f6563dbfd31，APAC） | 已执行迁移 0001–0036 |
+| D1 | `fengqin-crm-prod`（f4eaf652-ce6d-4098-909b-0f6563dbfd31，APAC） | 已执行迁移 0001–0037 |
 | R2 | `fengqin-media-prod`、`fengqin-backups-prod` | 私有 |
 | Worker | `fengqin-backup-prod` | 定时备份，cron `0 19 * * *`、`*/5 * * * *`，无公开地址 |
 
 Pages 生产环境变量：`APP_HOST=edu.fantasmearts.com`（2026-11-20 起）、`AI_FAST_MODEL`、`AI_DEEP_MODEL`、`AI_FAST_DAILY_LIMIT`、`AI_DEEP_DAILY_LIMIT`；
-密钥：`FIELD_KEY`、`BACKUP_KEY`、`HMAC_KEY`、`PW_PEPPER`、`SETUP_KEY`（暂未配置 `DEEPSEEK_API_KEY`，AI 功能不可用）。
+密钥：`FIELD_KEY`、`BACKUP_KEY`、`HMAC_KEY`、`PW_PEPPER`、`SETUP_KEY`（暂未配置 `DEEPSEEK_API_KEY` 时枫琴助手自动降级保留「今天先做」队列；配置 `DEEPSEEK_API_KEY` 后即刻开启 AI 总结与问答）。
 备份 Worker 密钥：`FIELD_KEY`、`BACKUP_KEY`、`HMAC_KEY`、`PW_PEPPER`（与 Pages 相同）。密钥值由用户自行保管，不在仓库中。
 兼容日期 2026-11-16，与原艺界星途线上一致。
 
@@ -50,7 +50,7 @@ npx wrangler deploy --config deployment/cloudflare/backup-wrangler.toml
 
 ## 部署记录
 
-D1 没有 `d1_migrations` 表，迁移是逐个文件手动执行的；新增迁移后在下表及 `docs/fengqin/迁移编号.md` 登记（当前生产已执行至 `0036`）。
+D1 没有 `d1_migrations` 表，迁移是逐个文件手动或由部署脚本幂等执行的；新增迁移后在下表及 `docs/fengqin/迁移编号.md` 登记（当前生产已执行至 `0037`）。
 
 | 时间（UTC） | 代码 | 内容 |
 |---|---|---|
@@ -69,3 +69,4 @@ D1 没有 `d1_migrations` 表，迁移是逐个文件手动执行的；新增迁
 | 2026-12-02 07:01 | 96004e4 | Antigravity 临时授权上线（含 PR #46、PR #47：#18 顾问端学生视角控制与预览、#19 外部顾问角色限定杭州校区及教师授课校区标签、`FULL_BACKUP_VERSION` 35→36、0036 迁移）。临时库 `fengqin-parity-tmp`（`bda0a9e1-241b-4d79-b6f4-61497303fc4e`）基线对齐与 `0036` 演练核对通过后已删除（见 `docs/qa/迁移演练_2026-12-02.md`）。生产 D1 迁移前 Time Travel 书签：`00000db4-00000000-00005135-a11ff951cb69faab317045a6fdaf2d53`；执行 `0036`（34.84ms，三列就位、既有行数 `students=2/users=5/teachers=7/lessons=29` 无异常）；同步部署备份 Worker `fengqin-backup-prod`（Version `5f1d5ed1-413d-4c0b-b620-900f5e6ce6e3`）与 Pages `fengqin-crm-prod`（Deployment `376f2bf7`，环境变量与绑定未改动）。上线核对：`/api/setup` `{"initialized":true}`；`/login` 资源 `tenant.css?v=33868131cc21`、`tenant.js?v=4bab9947a4e1` SHA-256 与本地 `dist/` 一致；6 个受保护接口（含 `/api/c3/students/s1/student-view`）未登录均 401；桌面/手机 `/login` 无 `pageerror` 无横向溢出。 |
 | 2026-12-02 09:07 | 984e83d | PR #48（上线台账）与 PR #49（学生视角整体页面重做 + 1280×800 电脑/390×844 手机真实比例及课表/我的菜单完整度对齐）合入 `main` 后更新 Pages `fengqin-crm-prod`（Deployment `14d395d4`，环境变量与绑定未改动，D1 保持 0036）。只读核对：`/api/setup` `{"initialized":true}`；`/login` 资源 `tenant.css?v=9714a1260963`、`tenant.js?v=4d73c79c20b2` SHA-256 与本地 `dist/` 完全一致；5 个受保护接口（含 `/api/c3/students/s1/student-view`）未登录均 401；GraphQL 核对备份 Worker `fengqin-backup-prod`（`5f1d5ed1`）`08:45Z`–`09:05Z` 连续 5 次 cron 均 `status: success, errors: 0`。 |
 | 2026-12-04 14:53 | 44e347b | PR #51–#55（多角色异步协同底座、#21 主线尾巴清理、`#22` 全站一/二级页面与各级抽屉联合审阅与统一美化改造、GitHub Actions 自动部署工作流）合入 `main` 后通过 Actions Run `47358783407` 自动部署 Pages `fengqin-crm-prod`（Deployment `ba1e8856-6ebf-409f-b2ac-8644a083a9d6`，环境变量与绑定未改动，D1 保持 0036）。上线自动核对：`/api/setup` 返回 `{"initialized":true}`；`/login` 静态资源 `tenant.css?v=f905ba0752cb`、`tenant.js?v=1471fde9a78b` 与构建 `dist/tenant.html` 完全一致；5 个受保护接口（`/api/tools/leads`、`/api/c2/students`、`/api/teacher/today`、`/api/settings/institution`、`/api/c3/report/earned`）未登录均返回 401。 |
+| 2026-12-06 15:12 | ea3a533 | **#23「枫琴助手（AI 助手）P1」上线**（PR #57–#63：五条 `/api/assistant/*` 接口、工具注册表与只读 `read-batch` 扩展、D3 全机构代号脱敏与 `seen` 授权边界、悬浮胶囊/手机顶栏面板与线索回访抽屉预填、`FULL_BACKUP_VERSION` 36→37、`0037` 迁移）。通过 Actions Run `47665284510` 执行：临时库 `fengqin-parity-tmp`（`f59f6dba-c897-4f55-b5e2-2e6a1ccb49b7`）全量基线对齐与 `0037` 约束演练通过后自动销毁（见 `docs/qa/迁移演练_2026-12-06.md`）；记录生产 D1 迁移前 Time Travel 书签 `000012b0-00000000-00005139-6c1b54fcb5452609761b74a450797648`；执行生产 `0037`（15.45ms，表数 `84→85`、触发器 `70`、既有行数 `students=2/users=5/teachers=7/lessons=29/leads=1` 零变化）；紧接更新备份 Worker `fengqin-backup-prod`（Version `93083861-036d-44c3-8e13-f70f587078ae`）与 Pages `fengqin-crm-prod`（Deployment `02d11010-73e2-41e8-8789-49d4f358aaba`，环境变量与绑定未改动）。线上核对：`/api/setup` `{"initialized":true}`；`test:remote:public` 桌面+手机零报错零溢出，静态资源 `tenant.css?v=0c64e7930f37`、`tenant.js?v=8cccc1521999` SHA-256 与本地 `dist/` 字节级一致；7 个受保护接口（含 `/api/assistant/status`、`/api/assistant/queue`）未登录均返回 401。 |
