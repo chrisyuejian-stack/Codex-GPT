@@ -193,3 +193,9 @@
   - PR #54 合入 `main@4046e11`，并新增 `.github/workflows/deploy-pages.yml`（PR #55，合入 `main@44e347b`），以后合入 `main`（非纯文档变更）即自动构建并部署 Cloudflare Pages；
   - GitHub Actions Run `47358783407`（33s）完成 Pages `fengqin-crm-prod` 部署（Deployment `ba1e8856-6ebf-409f-b2ac-8644a083a9d6`，D1 保持 `0036`）；线上只读核对 `/api/setup` → `{"initialized":true}`、`/login` 静态资源 `tenant.css?v=f905ba0752cb` & `tenant.js?v=1471fde9a78b` 一致、5 个受保护接口未登录均返回 `401`。
 
+
+## 2026-12-06 · #23 枫琴助手设计定稿
+
+- 参考 `Apply.fantasme` 的 AI 助手（浮动胶囊 + 卡片面板、程序算队列、只读工具、卡片采纳）与本仓库 AI 通用层，完成设计草案；用户拍板 D1–D6：P1 角色为主管/教务/顾问，只做“打开抽屉并预填”，姓名代号化，沿用 DeepSeek 80/50，P1 总结为我的日报周报/经营简报/月结检查/线索分诊，电脑端面板不遮挡。
+- 新增契约 `docs/fengqin/AI助手设计.md` v1.0；`接口变更.md` 登记 `/api/assistant/*`；`迁移编号.md` 占号 `0037_assistant_feedback.sql`；任务板登记 #23；工单池新增 GK-04、GM-05（均在 P1 合入/上线后开放）。
+- 下一步：GPT 开工 `codex/assistant-api`；Antigravity 并行 `antigravity/assistant-ui`（先接模拟接口）。
