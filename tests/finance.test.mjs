@@ -533,7 +533,8 @@ test("第四阶段：财务提交主管批准、提交后变更重提、锁月�
     const finance = await accountToken(s, ["finance"]),
       teacher = await teacherAccount(s),
       payload = { month: "2026-11", version: 0 };
-    await check(await write(s, "settlements/submit", payload), 403);
+    const academic = await accountToken(s, ["academic"]);
+    await check(await write(s, "settlements/submit", payload, "POST", academic.token), 403);
     await check(
       await write(s, "settlements/submit", payload, "POST", finance.token),
     );
@@ -650,8 +651,8 @@ test("第四阶段：财务提交主管批准、提交后变更重提、锁月�
     );
     assert.equal(own.confirmation_status, "unconfirmed");
     await check(
-      await write(s, "settlements/approve", { month: "2026-11", version: 4 }),
-      409,
+      await write(s, "settlements/approve", { month: "2026-11", version: 4 }, "POST", academic.token),
+      403,
     );
     await check(
       await write(
@@ -1315,4 +1316,57 @@ test("第四阶段补充（更新至0035）：单课时时长限30/45/60分钟�
   } finally {
     f.restore();
   }
+});
+
+for (const selfSubmit of [false, true]) {
+  test(selfSubmit ? "主管可自提自批锁月，快照按当前课程落库" : "主管draft一步批准锁月，补齐提交信息且写入课酬快照", async () => {
+    const f = await fixture();
+    try {
+      const s = { ...(await setup(f, 1)), f };
+      await pack(s);
+      const id = await lesson(s);
+      await check(await status(s, id, "completed"));
+      await rate(s, 123.45);
+      if (selfSubmit) await check(await write(s, "settlements/submit", { month: "2026-11", version: 0 }));
+      await check(await write(s, "settlements/approve", { month: "2026-11", version: selfSubmit ? 1 : 0 }));
+      const row = f.db.raw.prepare("SELECT * FROM settlements WHERE tenant_id=? AND month='2026-11'").get(s.t.id);
+      assert.equal(row.status, "locked");
+      assert.equal(row.locked, 1);
+      assert.equal(row.submitted_by, s.user.id);
+      assert.equal(row.approved_by, s.user.id);
+      assert.ok(row.submitted_at > 0);
+      assert.equal(row.submitted_revision, null);
+      assert.ok(row.submitted_fingerprint);
+      assert.equal(row.reason, "");
+      const snapshots = f.db.raw.prepare("SELECT * FROM payroll_snapshots WHERE tenant_id=?").all(s.t.id);
+      assert.equal(snapshots.length, 1);
+      assert.equal(snapshots[0].amount, 12345);
+      assert.equal(snapshots[0].snapshot_token, row.snapshot_token);
+      await check(await write(s, "settlements/approve", { month: "2026-11", version: row.version, direct: true }), 409);
+      assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM payroll_snapshots").get().n, 1);
+    } finally { f.restore(); }
+  });
+}
+
+test("主管直接批准仍阻断未销课；pending默认防变更，direct按最新数额锁定", async () => {
+  const f = await fixture();
+  try {
+    const s = { ...(await setup(f, 1)), f };
+    await pack(s);
+    const id = await lesson(s);
+    const blocked = await write(s, "settlements/approve", { month: "2026-11", version: 0, direct: true });
+    await check(blocked, 409);
+    assert.equal(blocked.body.code, "PENDING_CHECKOUT");
+    assert.equal(f.db.raw.prepare("SELECT COUNT(*) n FROM payroll_snapshots").get().n, 0);
+    await check(await status(s, id, "completed"));
+    await check(await write(s, "settlements/submit", { month: "2026-11", version: 0 }));
+    await check(await write(s, "costs", { date: "2026-11-02", category: "费用", amount: 12.34 }));
+    await check(await write(s, "settlements/approve", { month: "2026-11", version: 1 }), 409);
+    const before = f.db.raw.prepare("SELECT submitted_fingerprint FROM settlements").get().submitted_fingerprint;
+    await check(await write(s, "settlements/approve", { month: "2026-11", version: 1, direct: true }));
+    const row = f.db.raw.prepare("SELECT * FROM settlements").get();
+    assert.notEqual(row.submitted_fingerprint, before);
+    assert.equal(row.cost_amount, 1234);
+    assert.equal(row.status, "locked");
+  } finally { f.restore(); }
 });

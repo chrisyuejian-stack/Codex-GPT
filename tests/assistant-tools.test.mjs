@@ -275,6 +275,13 @@ test("月结事实按来源计数、月份过滤；模型不参与缺项，未�
   const facts = await closeFacts("2026-12", c);
   assert.deepEqual(facts, {
     month: "2026-12",
+    settlement_status: null,
+    receipt_total_amount: null,
+    receipt_payment_count: null,
+    due_amount: null,
+    earned_amount: null,
+    teacher_pay_amount: null,
+    cost_amount: null,
     unchecked_lessons: 2,
     unresolved_payments: 2,
     unconfirmed_payroll: 2,

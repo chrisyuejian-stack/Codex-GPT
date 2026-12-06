@@ -60,7 +60,7 @@ const authKey = (u, p) =>
 function allowed(user, policy) {
   if (
     !user.roles.some((r) =>
-      ["supervisor", "academic", "consultant"].includes(r),
+      ["supervisor", "academic", "consultant", "finance"].includes(r),
     ) ||
     !can(user, policy, "ai", "use")
   )
@@ -124,7 +124,7 @@ function validateInput(d, action) {
   if (!object(p)) bad();
   const keys = {
     my_brief: ["range"],
-    business_brief: ["range"],
+    business_brief: ["range", "month"],
     month_close_check: ["month"],
     lead_triage: ["lead_id"],
     followup_from_chat: ["lead_id", "text"],
