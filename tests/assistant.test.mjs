@@ -276,7 +276,7 @@ test("助手工具拒绝越权、伪造对象、未知引用与无权表单，�
     );
   }));
 
-test("当前权限不能完整读取姓名索引时不把未脱敏输入发给模型；无权上下文静默忽略", () =>
+test("关闭学生模块仍脱敏且聊天可用；学生工具拒绝、无权上下文静默忽略", () =>
   school(async (s) => {
     model(s, () => ({ content: "没有上下文资料。" }));
     const invisible = await assistant(s, "chat", {
@@ -296,12 +296,28 @@ test("当前权限不能完整读取姓名索引时不把未脱敏输入发给�
         "UPDATE tenant_modules SET enabled=0 WHERE tenant_id=? AND id='students'",
       )
       .run(s.t.id);
-    model(s);
-    const blocked = await assistant(s, "chat", {
-      messages: [{ role: "user", content: "请输入库内未授权姓名" }],
+    s.f.db.raw.prepare("UPDATE students SET name=? WHERE id=?").run("覃朔衡", s.students[0]);
+    let code;
+    model(s, (req, n) => {
+      if (n === 1) {
+        code = req.messages.at(-1).content.match(/学员(S\d+)/)[1];
+        return { tool_calls: [{ id: "denied", type: "function", function: {
+          name: "get_student", arguments: JSON.stringify({ id: code }),
+        } }] };
+      }
+      assert.deepEqual(JSON.parse(req.messages.at(-1).content), { error: "无权限或不存在" });
+      return { content: "学员" + code + "家长您好。未授权对象：学员1。" };
     });
-    assert.equal(event(blocked, "error").code, "tool_error");
-    assert.equal(s.modelCalls.length, 0);
+    const blocked = await assistant(s, "chat", {
+      messages: [{ role: "user", content: "请帮我给覃朔衡写请假回复" }],
+    });
+    assert.ok(event(blocked, "done"), blocked.text);
+    assert.ok(!JSON.stringify(s.modelCalls).includes("覃朔衡"));
+    assert.ok(!JSON.stringify(s.modelCalls).includes(s.students[0]));
+    assert.ok(blocked.text.includes("覃朔衡家长您好"));
+    assert.deepEqual(event(blocked, "refs").refs, []);
+    assert.ok(!blocked.text.includes(s.students[0]));
+    assert.ok(!blocked.text.includes("学员1"));
   }));
 
 test("真实 DeepSeek 适配器使用固定URL、function tools、档位与服务端提示；HTTP失败退回", () =>
@@ -355,4 +371,44 @@ test("真实 DeepSeek 适配器使用固定URL、function tools、档位与服�
     } finally {
       globalThis.fetch = original;
     }
+  }));
+
+
+test("顾问与教务无账号权限仍脱敏同事；收回线索读权限不阻断聊天和简报", () =>
+  school(async (s) => {
+    s.f.db.raw.prepare("UPDATE users SET name=? WHERE tenant_id=?").run("顾清晏", s.t.id);
+    for (const role of ["consultant", "academic"]) {
+      const { token } = await accountToken(s, [role]);
+      if (role === "academic")
+        s.f.db.raw.prepare("INSERT INTO tenant_role_rights(tenant_id,id,role,module,action,allowed,created_at,created_by,updated_at,updated_by) VALUES(?,?,'academic','leads','read',0,1,'test',1,'test')")
+          .run(s.t.id, randomId("right"));
+      model(s, (req) => ({ content: req.messages.at(-1).content.match(/员工U\d+/)?.[0] + "您好" }));
+      const r = await assistant(s, "chat", { messages: [{ role: "user", content: "请给顾清晏写通知" }] }, crypto.randomUUID(), token);
+      assert.ok(event(r, "done"), r.text);
+      assert.ok(!JSON.stringify(s.modelCalls).includes("顾清晏"));
+      assert.ok(r.text.includes("顾清晏您好"));
+      assert.deepEqual(event(r, "refs").refs, []);
+      model(s);
+      const brief = await assistant(s, "run", { action: "my_brief" }, crypto.randomUUID(), token);
+      assert.ok(event(brief, "done"), brief.text);
+    }
+  }));
+
+test("私有脱敏目录仅含本机构姓名投影，超过10000行拒绝且不调用模型", () =>
+  school(async (s) => {
+    const db = s.f.db.raw;
+    db.prepare("INSERT INTO tenants(id,slug,name,status,staff_seat_limit,student_seat_limit,created_at,created_by,updated_at,updated_by) VALUES('ten_alias_foreign','alias-foreign','隔离机构','active',10,10,1,'test',1,'test')").run();
+    db.prepare("INSERT INTO students(tenant_id,id,name,created_at,created_by,updated_at,updated_by) VALUES('ten_alias_foreign','stu_foreign','外机构私有姓名',1,'test',1,'test')").run();
+    const directory = await s.r.assistantAliasDirectory();
+    assert.equal(directory.students.length, 2);
+    assert.ok(!JSON.stringify(directory).includes("外机构私有姓名"));
+    for (const rows of Object.values(directory))
+      for (const row of rows)
+        assert.deepEqual(Object.keys(row).sort(), ["id", "name", "nickname", "parent_name"]);
+    db.prepare("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000) INSERT INTO students(tenant_id,id,name,created_at,created_by,updated_at,updated_by) SELECT ?, 'stu_cap_'||i, '上限测试'||i,1,'test',1,'test' FROM n").run(s.t.id);
+    await assert.rejects(s.r.assistantAliasDirectory(), /tool_index_limit/);
+    model(s);
+    const result = await assistant(s);
+    assert.equal(event(result, "error").code, "tool_error");
+    assert.equal(s.modelCalls.length, 0);
   }));

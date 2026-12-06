@@ -361,7 +361,7 @@ async function generate(
     messages.push(
       ...input.messages.map((m) => ({
         role: m.role,
-        content: c.aliases.text(m.content),
+        content: c.aliases.userText(m.content),
       })),
     );
   } else {
@@ -608,6 +608,7 @@ export async function assistantApi(
     req.signal.addEventListener("abort", abort, { once: true });
     if (req.signal.aborted) abort();
     const c = {
+      r,
       user,
       policy,
       aliases: new AssistantAliases(),

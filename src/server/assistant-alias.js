@@ -13,6 +13,8 @@ export class AssistantAliases {
     this.ids = new Map();
     this.names = new Map();
     this.seen = new Set();
+    // User-supplied names may be echoed as text, never as authorized records.
+    this.userMentioned = new Set();
     this.counts = {};
   }
   add(type, id, name, nickname) {
@@ -99,7 +101,10 @@ export class AssistantAliases {
     for (const v of Object.values(value))
       if (v && typeof v === "object") this.observe(v);
   }
-  text(value, restore = false, refs = null) {
+  userText(value) {
+    return this.text(value, false, null, true);
+  }
+  text(value, restore = false, refs = null, userInput = false) {
     let out = privateText(value);
     if (restore) {
       const names = [...this.names.keys()].sort((a, b) => b.length - a.length);
@@ -108,15 +113,24 @@ export class AssistantAliases {
           new RegExp(names.map(escape).join("|"), "gu"),
           (name) => this.names.get(name).code,
         );
-      const replace = (v) => {
+      const replace = (v, allowMention = true) => {
         const e = this.entry(v);
-        if (!e || !this.seen.has(e.code)) return "";
-        if (refs && !e.id.startsWith("@")) refs.set(e.code, this.ref(e));
+        const seen = e && this.seen.has(e.code);
+        const alias = /^(?:学员|线索|老师|员工)?[SLTU]\d+$/.test(v);
+        if (
+          !e ||
+          (!seen && !(allowMention && alias && this.userMentioned.has(e.code)))
+        ) return "";
+        if (seen && refs && !e.id.startsWith("@")) refs.set(e.code, this.ref(e));
         return e.name;
       };
       out = out.replace(/\[\[([^\]\n]{1,150})\]\]/g, (_, v) => replace(v));
-      out = out.replace(/(?:学员|线索|老师|员工)?\b[SLTU]\d+\b/g, replace);
-      out = out.replace(/\b[a-z]+_[a-f0-9]{24}\b/g, replace);
+      out = out.replace(/(?:学员|线索|老师|员工)?\b[SLTU]\d+\b/g, (v) => replace(v));
+      out = out.replace(/\b[a-z]+_[a-f0-9]{24}\b/g, (v) => replace(v, false));
+      out = out.replace(
+        /\b(?:stu|lead|tch|usr|les|pkg|pay|rec|cls|air|asf)_[A-Za-z0-9_-]{2,64}\b/g,
+        (v) => replace(v, false),
+      );
     } else {
       const names = [...this.names.keys()].sort((a, b) => b.length - a.length);
       if (names.length)
@@ -124,6 +138,7 @@ export class AssistantAliases {
           new RegExp(names.map(escape).join("|"), "gu"),
           (name) => {
             const e = this.names.get(name);
+            if (userInput) this.userMentioned.add(e.code);
             return label[e.type] + e.code;
           },
         );

@@ -1956,6 +1956,17 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
  return {courses:data[0].results,stages:data[1].results,settings:Object.fromEntries(data[2].results.map(x=>[x.kind,{...JSON.parse(x.doc_json),version:x.version}])),report_classes:data[3].results};
 },
 
+    async assistantAliasDirectory() {
+      scoped();
+      // All identities (including archived rows) are private redaction material,
+      // not authorization to read or reference a business record.
+      const tables=['students','leads','teachers','users'];
+      const results=await db.batch(tables.map(table=>sql(
+        `SELECT id,name,${table==='students'?'nickname,parent_name':'NULL AS nickname,NULL AS parent_name'} FROM ${table} WHERE tenant_id=? ORDER BY id LIMIT 10001`,tenantId)));
+      if(results.reduce((n,r)=>n+(r.results?.length||0),0)>10000)throw Error('tool_index_limit');
+      return Object.fromEntries(tables.map((table,i)=>[table,results[i].results||[]]));
+    },
+
     async assistantFeedbackUsage(requestId,userId) {scoped();return first("SELECT assistant_cards FROM ai_usage WHERE tenant_id=? AND request_id=? AND user_id=? AND tool='assistant' AND result='ok'",tenantId,requestId,userId);},
     async assistantFeedbackGet(id) {scoped();return first('SELECT * FROM assistant_feedback WHERE tenant_id=? AND id=?',tenantId,id);},
     async assistantFeedbackInsert(row,key,hash) {

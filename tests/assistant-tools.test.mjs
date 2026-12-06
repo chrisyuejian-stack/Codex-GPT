@@ -6,6 +6,7 @@ import {
   callTool,
   takeToolData,
   AssistantReadIO,
+  buildAliasIndex,
 } from "../src/server/assistant-tools.js";
 import { filterAssistantOutput } from "../src/server/assistant-output.js";
 import { sortQueue, assistantQueue } from "../src/server/assistant-queue.js";
@@ -298,4 +299,40 @@ test("月结事实按来源计数、月份过滤；模型不参与缺项，未�
     defaultCloseMonth(Date.parse("2027-01-01T00:00:00+08:00")),
     "2026-12",
   );
+});
+
+
+test("私有姓名目录不触发读取或seen；用户提及只还原正文，不能生成引用或卡片目标", async () => {
+  const c = ctx("academic");
+  c.policy = { ...policy, modules: { ...policy.modules, students: false, leads: false } };
+  const id = "stu_0123456789abcdef01234567";
+  c.r = { assistantAliasDirectory: async () => ({
+    students: [{ id, name: "覃朔衡", nickname: "朔衡昵称", parent_name: "覃父衡" }],
+    leads: [], teachers: [], users: [{ id: "usr_colleague", name: "顾清晏" }],
+  }) };
+  c.io = { read: () => assert.fail("private directory must not dispatch") };
+  await buildAliasIndex(c);
+  assert.equal(c.aliases.seen.size, 0);
+  assert.equal(c.aliases.userText("S1 " + id), "S1 S1");
+  assert.equal(c.aliases.userMentioned.size, 0);
+  assert.equal(c.aliases.userText("覃朔衡和朔衡昵称，顾清晏"), "学员S1和学员S1，员工U2");
+  const result = filterAssistantOutput("学员S1家长您好 [[S1]] " + id +
+    '\n```cards\n' + JSON.stringify({ cards: [{ id: "card_1", kind: "open", route: "#students", title: "学员S1", target: { type: "student", id: "S1" } }] }) + '\n```', c);
+  assert.match(result.markdown, /覃朔衡家长您好/);
+  assert.deepEqual(result.refs, []);
+  assert.deepEqual(result.cards, []);
+  assert.ok(!JSON.stringify(result).includes(id));
+  assert.equal(c.aliases.seen.size, 0);
+});
+
+test("所有业务前缀伪造ID被剥离；真实ID仍须seen，猜代号不授权姓名还原", () => {
+  const a = new AssistantAliases(), refs = new Map();
+  const e = a.add("student", "stu_0123456789abcdef01234567", "覃朔衡");
+  a.userText("S1");
+  assert.equal(a.text("S1 [[S1]] " + e.id, true, refs).trim(), "");
+  const forged = ["stu", "lead", "tch", "usr", "les", "pkg", "pay", "rec", "cls", "air", "asf"].map(p => p + "_forged_gk04");
+  assert.equal(a.text(forged.join(" "), true, refs).trim(), "");
+  a.seen.add(e.code);
+  assert.equal(a.text(e.id, true, refs), "覃朔衡");
+  assert.equal(refs.get(e.code).id, e.id);
 });

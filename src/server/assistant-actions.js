@@ -141,7 +141,7 @@ export async function runAction(action, params, c) {
   return {
     instruction: actionPrompts[action],
     facts,
-    ...(params.text ? { chat_record: c.aliases.text(params.text) } : {}),
+    ...(params.text ? { chat_record: c.aliases.userText(params.text) } : {}),
     data,
   };
 }

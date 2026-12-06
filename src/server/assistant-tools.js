@@ -252,22 +252,19 @@ export class AssistantReadIO {
   }
 }
 export async function buildAliasIndex(c) {
-  const sources = [
-    ["student", "data/students", "students"],
-    ["lead", "tools/leads", "leads"],
-    ["teacher", "data/teachers", "settings"],
-    ["employee", "accounts", "accounts"],
-  ];
-  for (const [type, , module] of sources)
-    if (type !== "employee" && !can(c.user, c.policy, module, "read"))
-      throw Error("tool_identity_permission");
-  for (const [type, path, module] of sources)
-    if (can(c.user, c.policy, module, "read"))
-      for (const row of await c.io.pages(path)) {
-        c.aliases.add(type, row.id, row.name, row.nickname);
-        if (row.parent_name)
-          c.aliases.add("employee", "@parent:" + row.id, row.parent_name);
-      }
+  // Private redaction index only: never observe it or expose it as tool data.
+  const directory = await c.r.assistantAliasDirectory();
+  for (const [type, table] of [
+    ["student", "students"],
+    ["lead", "leads"],
+    ["teacher", "teachers"],
+    ["employee", "users"],
+  ])
+    for (const row of directory[table]) {
+      c.aliases.add(type, row.id, row.name, row.nickname);
+      if (row.parent_name)
+        c.aliases.add("employee", "@parent:" + row.id, row.parent_name);
+    }
   c.aliases.add("employee", c.user.id, c.user.name);
 }
 function bounded(value, depth = 0) {

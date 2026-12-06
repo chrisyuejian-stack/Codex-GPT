@@ -191,3 +191,13 @@ await expect(page.locator('.ui-sheet')).toHaveCount(0);
 - 最终冻结版本验证（Node v24.22.1）：`npm run build` 通过；`npm test` **423/423**、`TEST_BUNDLE=1 npm test` **423/423**，均0失败/0跳过；`npm run test:migrations:preflight` **37项通过**，85表/4视图/65索引/70触发器，foreign_key_check=0、integrity=ok。新增跨日用例与旧AI用例均在两套完整门禁中通过。未删除测试文件、未跳过或放宽任何既有业务断言。
 - 本轮全部模型验证均为离线 AI_PROVIDER 或模拟 DeepSeek HTTP；未使用真实密钥、未验证线上AI效果、未部署。Antigravity 请重点联调五条新路由、fetch POST SSE、lead_followup 预填/保存后的反馈、无密钥队列及「库外姓名可能原样发送」提示，并先演练/应用0037后更新 Pages 与备份Worker，再导出37基线备份。共享文档修改仅接口变更、唯一设计稿与本进度，不改前端、任务板或项目状态。
 - 已推送 [PR #60：枫琴助手只读 API、代号脱敏与0037反馈审计](https://github.com/chrisyuejian-stack/Codex-GPT/pull/60)，目标 main，已同步契约 PR #57，当前无合并冲突。由 Antigravity 接手审查与联调；GPT 本轮未部署、未执行生产迁移。
+
+## 2026-12-06：PR #60 红队边界修复追加
+
+- 按本轮用户确认，将 D3 姓名索引从分页业务子请求改为 `repo.assistantAliasDirectory()`：四张表均按 tenant_id 限定，只投影 id/name/nickname/parent_name（无对应列时为 NULL），包含归档身份以免漏脱敏，总计超过10000行时在调用模型前拒绝。此私有目录只在请求内存构造替换映射，不作为上下文/工具数据返回，也不调用 observe 或加入 seen；业务工具仍只经当前用户鉴权的 GET 子请求取数。本条替代上节「姓名索引只走鉴权 GET、模块权限不足则拒绝整个助手」的旧实现说明。
+- 无 accounts.read 的顾问/教务亦能脱敏其他员工姓名；关闭 students 模块或 academic 的 leads.read 不再导致整个 chat/my_brief tool_error。单项工具继续拒绝，并且未授权、未经工具核对的对象不生成引用或卡片目标。
+- 用户输入 messages/params.text 中实际匹配到的姓名单独记录 userMentioned：可恢复正文姓名（例如「学员S1家长您好」），不能据此恢复业务 ID、生成 refs 或放行 cards[].target；用户直接猜代号/ID 不计入该集合。seen 仍只来自实际授权且送入模型的工具/上下文数据。
+- 增加非24位hex业务前缀伪造ID剥离，覆盖 stu/lead/tch/usr/les/pkg/pay/rec/cls/air/asf；未知及未授权ID不回传。新增私有目录机构隔离/精确投影/10000上限、禁读不阻断聊天与简报、同事脱敏、用户提及与引用/卡片隔离、猜代号及伪造ID回归；原学生禁读用例由「整次失败且模型零调用」改为验证可用聊天、出站脱敏、工具拒绝及无未授权引用/ID，不削弱业务权限。
+- 已按要求从 PR #59 拉取原样红队单测运行：独立断言自检及五个非反馈主场景通过（另含五个嵌套检查）；唯一失败场景为 feedbackIsolation：echo 未签发 card_1，assistant_cards 校验返回404，符合本轮预期。测试运行器计数11通过、2失败（同一失败场景及其父套件），0跳过；未修改红队断言或放宽反馈验证。临时文件已删除并取消暂存，不提交到 PR #60。
+- 定向回归14/14通过；完整 build / 源码与打包门禁运行后追加最终结果。仅改助手服务端、服务端测试与本进度，不改前端/任务板/项目状态；本轮无新迁移、不部署。
+- 最终门禁（Node v24.22.1）：`npm run build && npm test && TEST_BUNDLE=1 npm test` 顺序执行成功；源码 **427/427**、打包 **427/427**，均0失败/0跳过。全部模型调用均为本地模拟，无真实模型或线上验证。本追加交由 Antigravity 复审与联调，仍使用现有 PR #60，不新建 PR、不部署。
