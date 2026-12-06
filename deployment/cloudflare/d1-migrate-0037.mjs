@@ -127,13 +127,11 @@ export function buildParitySqlChunks({ rootDir, prodDataSql, outDir, maxMigratio
     }
     flushSchema();
 
-    const deferredTriggerNames = ["user_student_reference", "user_teacher_reference"];
-    const deferredTriggerSqls = schemaDb
-      .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN ('user_student_reference','user_teacher_reference') ORDER BY name",
-      )
-      .all()
-      .map((r) => r.sql.trim().replace(/;?$/, ";"));
+    const allSchemaTriggers = schemaDb
+      .prepare("SELECT name, sql FROM sqlite_master WHERE type='trigger' ORDER BY name")
+      .all();
+    const deferredTriggerNames = allSchemaTriggers.map((r) => r.name);
+    const deferredTriggerSqls = allSchemaTriggers.map((r) => r.sql.trim().replace(/;?$/, ";"));
 
     const userTables = schemaDb
       .prepare(
@@ -142,11 +140,8 @@ export function buildParitySqlChunks({ rootDir, prodDataSql, outDir, maxMigratio
       .all()
       .map((r) => r.name);
 
-    const allTriggers = dataDb
-      .prepare("SELECT name FROM sqlite_master WHERE type='trigger'")
-      .all();
-    for (const tr of allTriggers) {
-      dataDb.exec(`DROP TRIGGER IF EXISTS ${ident(tr.name)}`);
+    for (const trName of deferredTriggerNames) {
+      dataDb.exec(`DROP TRIGGER IF EXISTS ${ident(trName)}`);
     }
     dataDb.exec("PRAGMA foreign_keys = OFF");
     for (const t of userTables) {
@@ -356,6 +351,8 @@ function runSelfTest(rootDir) {
         VALUES ('ten_1','fengqin','枫琴','music','杭州','active',50,500,1000,'sys',1000,'sys',1);
       INSERT INTO "tenant_branding" ("tenant_id","id","display_name","login_bg","created_at","created_by","updated_at","updated_by","version")
         VALUES ('ten_1','default','枫琴教务中心','${bigBg}',1000,'sys',1000,'sys',1);
+      INSERT INTO "audit_log" ("tenant_id","id","at","actor_id","actor_label","module","action","entity_id","summary","before_json","after_json")
+        VALUES ('ten_1','aud_1',1000,'usr_stu','测试','settings','update','default','更新背景','{}','${bigBg}');
     `;
 
     const chunks = buildParitySqlChunks({
@@ -376,6 +373,12 @@ function runSelfTest(rootDir) {
       if (Buffer.byteLength(content, "utf8") > 95_000) throw new Error("Data chunk too big");
       targetDb.exec(content);
     }
+    const triggerCount = targetDb
+      .prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='trigger'")
+      .get().n;
+    if (triggerCount !== 70) {
+      throw new Error(`Expected 70 triggers restored after data chunks, got ${triggerCount}`);
+    }
     const mig37Path = path.join(rootDir, MIGRATION_FILE);
     if (existsSync(mig37Path)) {
       targetDb.exec(readFileSync(mig37Path, "utf8"));
@@ -383,8 +386,11 @@ function runSelfTest(rootDir) {
     const restoredBg = targetDb
       .prepare("SELECT length(login_bg) AS len FROM tenant_branding WHERE tenant_id='ten_1'")
       .get().len;
-    if (restoredBg !== bigBg.length) {
-      throw new Error(`Big column length mismatch: ${restoredBg} !== ${bigBg.length}`);
+    const restoredAuditLen = targetDb
+      .prepare("SELECT length(after_json) AS len FROM audit_log WHERE tenant_id='ten_1' AND id='aud_1'")
+      .get().len;
+    if (restoredBg !== bigBg.length || restoredAuditLen !== bigBg.length) {
+      throw new Error(`Big column length mismatch: ${restoredBg} / ${restoredAuditLen}`);
     }
     const fkErrors = targetDb.prepare("PRAGMA foreign_key_check").all();
     const integrity = targetDb.prepare("PRAGMA integrity_check").get().integrity_check;
