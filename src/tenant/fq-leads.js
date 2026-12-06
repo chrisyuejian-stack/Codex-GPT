@@ -411,7 +411,7 @@
   }
   function leadCard(c, r) {
     const done = ["enrolled", "lost"].includes(r.stage);
-    const box = n("article", null, { class: cls("fq-ld-lead", isLate(r) && "is-late", r.stage === "enrolled" && "is-done", r.stage === "lost" && "is-lost", st.selected === r.id && "is-on"), tabindex: "0", role: "button", "aria-label": r.name });
+    const box = n("article", null, { class: cls("fq-ld-lead", isLate(r) && "is-late", r.stage === "enrolled" && "is-done", r.stage === "lost" && "is-lost", st.selected === r.id && "is-on"), "data-lead-id": r.id, "data-lead-name": r.name || "", tabindex: "0", role: "button", "aria-label": r.name });
     const top = n("div", null, { class: "fq-ld-lead-top" });
     top.append(n("strong", r.name), n("span", r.grade || "", { class: "fq-ld-muted" }));
     const canDrag = enabled("leads", "update") && !done;
@@ -727,14 +727,24 @@
   }
 
   // ---------- 记录回访表单（电脑抽屉里的紫色卡片 / 手机底部弹层） ----------
-  function followForm(lead, { onSaved, onCancel, phone = false } = {}) {
+  function followForm(lead, { onSaved, onCancel, phone = false, prefill = null } = {}) {
     const today = todayBJ();
     const form = n("form", null, { class: cls("fq-ld-follow", phone && "is-phone"), "aria-label": "记录回访 · " + lead.name });
     let result = lead.stage === "trial" ? "again" : "again",
-      channel = "phone";
+      channel = CHANNELS.some(([v]) => v === prefill?.channel) ? prefill.channel : "phone",
+      prefillText = String(prefill?.content || "").trim();
+    if (prefillText) {
+      const hit = RESULTS.find(([, label]) => prefillText === label || prefillText.startsWith(label + "：") || prefillText.startsWith(label + ":"));
+      if (hit) {
+        result = hit[0];
+        prefillText = prefillText.slice(hit[1].length).replace(/^[：:]\s*/, "").trim();
+      }
+    }
+    const initNext = prefill?.next_followup && /^\d{4}-\d{2}-\d{2}$/.test(String(prefill.next_followup)) ? String(prefill.next_followup) : dateShift(today, 3);
     const title = n("div", null, { class: "fq-ld-sec-t" });
     title.append(icon(IC.note), n("span", "记录这次回访"));
-    if (isLate(lead)) title.append(pill("已逾期 " + daysLate(lead.next_followup) + " 天", "err", true));
+    if (prefill && (prefill.channel || prefill.content || prefill.next_followup)) title.append(pill("助手已预填，核对后保存", "info"));
+    else if (isLate(lead)) title.append(pill("已逾期 " + daysLate(lead.next_followup) + " 天", "err", true));
     else if (isToday(lead)) title.append(pill("今天回访", "warn", true));
     const chipGroup = (opts, cur, onPick, label) => {
       const g = n("div", null, { class: "fq-ld-results", role: "group", "aria-label": label });
@@ -758,7 +768,7 @@
     };
     const nextDay = UI.datePicker({
       label: "下次回访",
-      value: dateShift(today, 3),
+      value: initNext,
       allowEmpty: true,
       onChange: () => sync(),
     });
@@ -779,6 +789,7 @@
     const trial = n("input", null, { type: "datetime-local", class: "fq-ld-input", "aria-label": "试听时间" });
     trial.value = (lead.trial_at || dateShift(today, 2) + "T10:00").slice(0, 16);
     const note = n("textarea", null, { class: "fq-ld-input is-area", rows: "3", maxlength: "1900", placeholder: "家长关心什么、聊到哪、下一步做什么", "aria-label": "沟通内容" });
+    if (prefillText) note.value = prefillText.slice(0, 1900);
     const nextF = fld("下次回访", nextRow),
       trialF = fld("试听时间", trial);
     const sync = () => {
@@ -830,6 +841,7 @@
         body.content = (label + (result === "trial" ? "（试听 " + trial.value.replace("T", " ").slice(5) + "）" : "") + (text ? "：" + text : "")).slice(0, 2000);
         await api("tools/leads/" + lead.id + "/followups", "POST", body);
         notice(result === "lost" ? "已记录，" + lead.name + " 标记为暂不考虑" : result === "trial" ? "已记录，试听约在 " + trial.value.replace("T", " ").slice(5) : "已记录，" + dayText(nextDay.value) + " 再回访", "success");
+        await prefill?.onSaved?.();
         await onSaved?.();
       } catch (err) {
         notice(err.message || String(err));
@@ -847,11 +859,15 @@
     if (c?.isConnected && c.classList.contains("fq-leads")) return leads(c);
     if (c) c.replaceChildren(n("span"));
   }
-  async function detail(c, row, { follow = false } = {}) {
-    if (isPhone() && c?.isConnected && c.classList.contains("fq-leads")) return openPage(c, row, follow);
+  async function detail(c, row, { follow = false, prefill = null } = {}) {
+    st.lastLead = { id: row.id, name: row.name || "" };
+    if (!prefill && isPhone() && c?.isConnected && c.classList.contains("fq-leads")) return openPage(c, row, follow);
     const view = UI.drawer({ title: row.name });
     view.element.classList.add("fq-ld-dr");
-    let changed = false;
+    view.element.dataset.leadId = row.id;
+    view.element.dataset.leadName = row.name || "";
+    let changed = false,
+      activePrefill = prefill;
     view.element.addEventListener(
       "close",
       () => {
@@ -870,6 +886,9 @@
       }
       const lead = data.lead;
       row = lead;
+      st.lastLead = { id: lead.id, name: lead.name || "" };
+      view.element.dataset.leadId = lead.id;
+      view.element.dataset.leadName = lead.name || "";
       const canEdit = enabled("leads", "update") && !lead.student_id;
       const after = async () => {
         changed = true;
@@ -910,7 +929,9 @@
       }
       if (canEdit && OPEN.includes(lead.stage)) {
         if (showFollow || follow) {
-          body.push(followForm(lead, { onSaved: after, onCancel: () => render(false) }));
+          const pfInit = activePrefill;
+          activePrefill = null;
+          body.push(followForm(lead, { onSaved: after, onCancel: () => render(false), prefill: pfInit }));
         } else {
           const nx = n("div", null, { class: "fq-ld-nextbox" });
           const t = n("div", null, { class: "fq-ld-sec-t" });
@@ -985,7 +1006,7 @@
       await leads(c);
     };
     const after = () => pageDetail(c, lead, { id: lead.id, follow: false });
-    const page = n("div", null, { class: "fq-ld-page fq-ld-pdetail has-bar" });
+    const page = n("div", null, { class: "fq-ld-page fq-ld-pdetail has-bar", "data-lead-id": lead.id, "data-lead-name": lead.name || "" });
     const bk = n("button", null, { type: "button", class: "fq-ld-back" });
     bk.append(icon(IC.back), n("span", "线索"));
     bk.addEventListener("click", back);
@@ -1144,7 +1165,17 @@
   leadsPage = (c) => leads(c);
   leadForm = fqLeadForm;
   if (globalThis.ChannelC3) globalThis.ChannelC3.leadDetail = (c, row) => detail(c, row);
-  // 待办页“记录回访”：打开新的线索详情并展开记录表单；关闭时若有改动就刷新待办（reload）。
+  async function resolveLead(leadOrId) {
+    if (leadOrId && typeof leadOrId === "object" && leadOrId.id) return leadOrId;
+    const id = String(leadOrId || "").trim();
+    if (!id) throw Error("缺少线索编号");
+    const local = current?.rows?.find((x) => x.id === id);
+    if (local) return local;
+    const res = await api("tools/leads/" + encodeURIComponent(id));
+    if (!res?.record) throw Error("线索不存在或无权查看");
+    return res.record;
+  }
+  // 待办页“记录回访”与枫琴助手“采纳回访卡片”：打开线索详情并展开记录回访表单；改动后自动刷新当前页与顶栏计数。
   globalThis.FQLeads = {
     detail,
     followup: (row, reload) => {
@@ -1155,7 +1186,50 @@
       }).observe(box, { childList: true });
       return detail(box, row, { follow: true });
     },
+    openFollowupDrawer: async (leadOrId, prefill = null, opts = {}) => {
+      const row = await resolveLead(leadOrId);
+      const box = n("div");
+      const refreshAfter = () => {
+        if (current?.c?.isConnected) void leads(current.c);
+        vHead?.refresh?.();
+        void opts?.reload?.();
+      };
+      if (typeof MutationObserver !== "undefined") {
+        new MutationObserver((_, o) => {
+          o.disconnect();
+          refreshAfter();
+        }).observe(box, { childList: true });
+      }
+      return detail(box, row, {
+        follow: true,
+        prefill: {
+          ...(prefill || {}),
+          onSaved: async () => {
+            await opts?.onSaved?.(row);
+            refreshAfter();
+          },
+        },
+      });
+    },
+    openLeadDetail: async (leadOrId) => {
+      const row = await resolveLead(leadOrId);
+      if (current?.c?.isConnected) return detail(current.c, row);
+      return detail(n("div"), row);
+    },
+    activeContext: () => {
+      const dr = document.querySelector?.("dialog.fq-ld-dr[open]");
+      if (dr?.dataset?.leadId) return { id: dr.dataset.leadId, name: dr.dataset.leadName || "" };
+      const pd = document.querySelector?.(".fq-ld-pdetail[data-lead-id]");
+      if (pd?.dataset?.leadId) return { id: pd.dataset.leadId, name: pd.dataset.leadName || "" };
+      if (String(globalThis.location?.hash || "").startsWith("#enrol-leads") && st.lastLead?.id) {
+        return st.lastLead;
+      }
+      return null;
+    },
     srcLabel,
     legacyLines,
   };
+  globalThis.addEventListener?.("hashchange", () => {
+    if (!String(globalThis.location?.hash || "").startsWith("#enrol-leads")) st.lastLead = null;
+  });
 })();
