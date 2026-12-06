@@ -358,3 +358,43 @@ test("全部固定动作走当前用户子请求；日周/月简报及单线索/
     });
     assert.equal(copied.status, 200, copied.text);
   }));
+
+test("北京午夜跨日：计费归预占日，首次done展示当前日；重放原快照且不重复计次", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: Date.parse("2026-12-06T23:59:59+08:00"),
+  });
+  await school(async (s) => {
+    let finish;
+    model(
+      s,
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const key = crypto.randomUUID(),
+      pending = assistant(s, "chat", data, key);
+    while (!finish) await new Promise(setImmediate);
+    t.mock.timers.tick(2000);
+    finish({ content: "请在原表单核对。" });
+    const first = await pending;
+    assert.ok(event(first, "done"), first.text);
+    assert.equal(event(first, "done").quota.fast.used, 0);
+    assert.equal((await s.r.aiUsage("2026-12-06", false)).daily[0].used, 1);
+    assert.equal(ok(await request(s, "assistant/status")).quota.fast.used, 0);
+    model(s, () => ({ content: "新一天的建议" }));
+    const next = await assistant(s);
+    assert.equal(event(next, "done").quota.fast.used, 1);
+    const replay = await assistant(s, "chat", data, key);
+    assert.deepEqual(replay.events, first.events);
+    assert.equal(s.modelCalls.length, 1);
+    assert.equal(ok(await request(s, "assistant/status")).quota.fast.used, 1);
+    assert.equal(
+      s.f.db.raw
+        .prepare("SELECT COUNT(*) n FROM ai_usage WHERE result='ok'")
+        .get().n,
+      2,
+    );
+  });
+});

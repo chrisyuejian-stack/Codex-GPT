@@ -275,7 +275,8 @@ async function replay(record, env, tenant) {
     ),
     usage = receipt.usage;
   const q = structuredClone(usage.quota);
-  q[usage.tier].used = usage.used_today;
+  if (!usage.quota_date || usage.quota_date === usage.date)
+    q[usage.tier].used = usage.used_today;
   return { result, done: { request_id: record.id, quota: q } };
 }
 function emitResult(emit, value) {
@@ -647,7 +648,8 @@ export async function assistantApi(
           ) !== signature
         )
           fail(403, "权限已变化", "assistant_forbidden");
-        const q = await quota(r, config, date),
+        const quotaDate = aiDate(now()),
+          q = await quota(r, config, quotaDate),
           cipher = await encrypt(
             env,
             JSON.stringify(result),
@@ -666,7 +668,7 @@ export async function assistantApi(
           {
             assistant_ciphertext: cipher,
             warnings: [],
-            usage: { tier, limit, quota: q },
+            usage: { tier, limit, quota: q, date, quota_date: quotaDate },
           },
           [],
           metrics,
