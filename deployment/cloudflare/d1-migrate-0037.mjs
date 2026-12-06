@@ -135,6 +135,13 @@ export function buildParitySqlChunks({ rootDir, prodDataSql, outDir, maxMigratio
       .all()
       .map((r) => r.sql.trim().replace(/;?$/, ";"));
 
+    const userTables = schemaDb
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+      )
+      .all()
+      .map((r) => r.name);
+
     const allTriggers = dataDb
       .prepare("SELECT name FROM sqlite_master WHERE type='trigger'")
       .all();
@@ -142,17 +149,14 @@ export function buildParitySqlChunks({ rootDir, prodDataSql, outDir, maxMigratio
       dataDb.exec(`DROP TRIGGER IF EXISTS ${ident(tr.name)}`);
     }
     dataDb.exec("PRAGMA foreign_keys = OFF");
+    for (const t of userTables) {
+      dataDb.exec(`DELETE FROM ${ident(t)}`);
+    }
     dataDb.exec("CREATE TABLE IF NOT EXISTS _cf_KV (key TEXT PRIMARY KEY, value BLOB)");
     if (prodDataSql && prodDataSql.trim()) {
       dataDb.exec(prodDataSql);
     }
 
-    const userTables = schemaDb
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
-      )
-      .all()
-      .map((r) => r.name);
     const orderedTables = topoSortTables(schemaDb, userTables);
 
     const dataChunks = [];
@@ -323,6 +327,7 @@ function runSelfTest(rootDir) {
     const bigBg = "data:image/png;base64," + "A".repeat(340_000);
     const dumpSql = `
       INSERT INTO "_cf_KV" VALUES ('cf_meta', X'0102');
+      INSERT INTO "ai_settings" VALUES ('main',80,50,NULL,NULL,1,0,'migration0022',0);
       INSERT INTO "users" ("tenant_id","id","phone_hmac","phone_enc","phone_last4","name","roles","teacher_id","student_id","salt","digest","iterations","must_change","active","created_at","created_by","updated_at","updated_by","version","scope_campus")
         VALUES ('ten_1','usr_stu','h1','e1','0001','测试学员','["student"]',NULL,'stu_1','ps','ph',100000,0,1,1000,'sys',1000,'sys',1,'');
       INSERT INTO "students" ("tenant_id","id","name","nickname","status","created_at","created_by","updated_at","updated_by","version")
