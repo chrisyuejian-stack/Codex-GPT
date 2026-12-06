@@ -260,12 +260,32 @@ function runWrangler(args, configPath = null) {
   });
 }
 
+export function parseWranglerJson(out) {
+  const trimmed = String(out || "").trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const lines = trimmed.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const ch = lines[i].trimStart()[0];
+      if (ch === "[" || ch === "{") {
+        try {
+          return JSON.parse(lines.slice(i).join("\n"));
+        } catch {
+          // Continue scanning until the JSON block starts.
+        }
+      }
+    }
+    throw new Error("Unable to parse JSON payload from wrangler output");
+  }
+}
+
 function d1Query(dbName, sql, configPath) {
   const out = runWrangler(
     ["d1", "execute", dbName, "--remote", "--yes", "--json", "--command", sql],
     configPath,
   );
-  const parsed = JSON.parse(out);
+  const parsed = parseWranglerJson(out);
   const first = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!first?.success) {
     throw new Error(`D1 query failed on ${dbName}`);
@@ -278,7 +298,7 @@ function d1ExecFile(dbName, filePath, configPath) {
     ["d1", "execute", dbName, "--remote", "--yes", "--json", "--file", filePath],
     configPath,
   );
-  const parsed = JSON.parse(out);
+  const parsed = parseWranglerJson(out);
   const items = Array.isArray(parsed) ? parsed : [parsed];
   if (items.some((x) => !x?.success)) {
     throw new Error(`D1 file execution failed on ${dbName}: ${path.basename(filePath)}`);
@@ -372,6 +392,12 @@ function runSelfTest(rootDir) {
       throw new Error("FK or integrity check failed in self-test");
     }
     targetDb.close();
+    const samplePrefixed = parseWranglerJson(
+      '├ Checking if file needs uploading\n│ Uploaded\n[\n  {\n    "success": true,\n    "meta": { "duration": 1.25 }\n  }\n]\n',
+    );
+    if (!Array.isArray(samplePrefixed) || !samplePrefixed[0]?.success) {
+      throw new Error("parseWranglerJson failed on prefixed Wrangler v4 output");
+    }
     console.log(
       JSON.stringify({
         selfTest: "ok",
@@ -587,7 +613,7 @@ function main() {
     const ttRaw = runWrangler(["d1", "time-travel", "info", PROD_DB, "--json"], opsConfigPath);
     let bookmark = null;
     try {
-      const ttJson = JSON.parse(ttRaw);
+      const ttJson = parseWranglerJson(ttRaw);
       bookmark = ttJson?.bookmark || ttJson?.result?.bookmark || null;
     } catch {
       const m = ttRaw.match(/[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}/i);
