@@ -199,3 +199,15 @@
 - 参考 `Apply.fantasme` 的 AI 助手（浮动胶囊 + 卡片面板、程序算队列、只读工具、卡片采纳）与本仓库 AI 通用层，完成设计草案；用户拍板 D1–D6：P1 角色为主管/教务/顾问，只做“打开抽屉并预填”，姓名代号化，沿用 DeepSeek 80/50，P1 总结为我的日报周报/经营简报/月结检查/线索分诊，电脑端面板不遮挡。
 - 新增契约 `docs/fengqin/AI助手设计.md` v1.0；`接口变更.md` 登记 `/api/assistant/*`；`迁移编号.md` 占号 `0037_assistant_feedback.sql`；任务板登记 #23；工单池新增 GK-04、GM-05（均在 P1 合入/上线后开放）。
 - 下一步：GPT 开工 `codex/assistant-api`；Antigravity 并行 `antigravity/assistant-ui`（先接模拟接口）。
+
+## 2026-12-06 · #23 枫琴助手 P1 前端实现与双端验收完成（`antigravity/assistant-ui`）
+
+- 合并契约文档 PR #57 至 `main@537be92`，随后从最新 `main` 切出 `antigravity/assistant-ui` 完成前端全套实现：
+  - 新增 `src/tenant/fq-assistant.js` 与 `src/tenant/fq-assistant.css`（并登记入 `scripts/frontend-bundle.mjs`）：
+    - 电脑端（`>900px`）右下角悬浮胶囊「✦ 助手」+ `Ctrl/⌘+J` 开关 + `Esc` 关闭，非模态纸色浮动面板（不挡底层页面操作）；手机/竖屏平板（`≤900px`）顶栏右侧 `✦` 按钮 + 全屏底部弹层（带安全区，点击跳转或采纳后自动收起）；顾问整页「学生视角」预览时自动隐藏。
+    - 严格按 `ai/use` + P1 角色（`supervisor`/`academic`/`consultant`，排除 `external_consultant`）挂载入口，并在面板打开时按需请求 `GET /api/assistant/status` 与 `/api/assistant/queue`（平时进入页面零额外请求）。
+    - 实现纯 DOM 安全 Markdown 子集渲染（标题、粗体、行内代码、有序/无序列表、表格、已核对 `[[id]]` 内联引用按钮，零 `innerHTML` / 零行内样式）、SSE 分块流解析（`status`/`answer`/`cards`/`refs`/`done`/`error`）、`Idempotency-Key` 幂等头、`sessionStorage` 对话与草稿持久化（登出即清）、`localStorage`「今天不看」按账号和日期隔离、自动页面/对象上下文识别与 `×` 解除、未配密钥降级提示。
+  - 扩展 `src/tenant/fq-leads.js`：导出 `FQLeads.openFollowupDrawer(leadId, prefill, opts)`、`openLeadDetail`、`activeContext`，支持助手卡片一键打开既有线索详情回访表单并预填 `channel`、`content`、`next_followup`，员工确认保存成功后自动触发 `saved` 反馈留痕。
+  - 新增 `tests/assistant-ui.test.mjs`（4 项单测）与 `tests/e2e/assistant.spec.mjs`（桌面 `1280×800` + 手机 `390×844` 共 6 项端到端用例），同步刷新 `visual-regression.spec.mjs` 3 张受顶栏/胶囊影响的基线快照。
+- 门禁结果：`npm run build` 通过；源码模式 `406/406` 通过；`TEST_BUNDLE=1` 打包模式 `406/406` 通过；`assistant.spec.mjs` `6/6` 通过；全站打包态 `@smoke` `36/36` 通过；`visual-regression.spec.mjs` `2/2` 通过。
+- 发布衔接：因合入 `main` 会触发 `.github/workflows/deploy-pages.yml` 自动部署，前端 PR 暂挂起不单独合入，待 GPT 的 `codex/assistant-api` 提 PR 后统一审查、全栈联调、演练并执行生产 `0037` 迁移、配置 `DEEPSEEK_API_KEY` 后一起上线。

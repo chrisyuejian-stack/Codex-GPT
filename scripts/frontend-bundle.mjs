@@ -43,7 +43,8 @@ export async function tenantAssets() {
 ${await read("src/tenant/fq-schedule.js")}
 ${await read("src/tenant/fq-students.js")}
 ${await read("src/tenant/fq-leads.js")}
-${await read("src/tenant/fq-teachers.js")}`,
+${await read("src/tenant/fq-teachers.js")}
+${await read("src/tenant/fq-assistant.js")}`,
     css:
       tokens +
       "\n" +
@@ -82,6 +83,8 @@ ${await read("src/tenant/fq-teachers.js")}`,
       (await read("src/tenant/fq-leads.css")) +
       "\n" +
       (await read("src/tenant/fq-teachers.css")) +
+      "\n" +
+      (await read("src/tenant/fq-assistant.css")) +
       "\n" +
       (await read("src/tenant/fq.css")),
     // 品牌字体与登录页大图（约 120KB 压缩后）单独成文件，由页面脚本在首屏之后加载，不挡渲染，

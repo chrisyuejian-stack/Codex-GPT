@@ -1,4 +1,4 @@
-name: Deploy Cloudflare Pages (fengqin-crm-prod)
+name: Deploy Cloudflare Pages & Backup Worker (fengqin-crm-prod)
 
 on:
   workflow_dispatch:
@@ -15,20 +15,44 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
-      - name: Build production bundle
+      - name: Build, preflight & install Wrangler
         run: |
           npm run build
+          npm run test:migrations:preflight
+          node deployment/cloudflare/d1-migrate-0037.mjs --self-test
           node deployment/cloudflare/make-bundle.mjs dist /tmp/fq-bundle
+          npm install --no-audit --no-fund --prefix /tmp/cf-tools wrangler@4
+
+      - name: D1 0037 parity dry-run & production migration (if pending)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_BIN: /tmp/cf-tools/node_modules/.bin/wrangler
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret" >&2
+            exit 1
+          fi
+          node deployment/cloudflare/d1-migrate-0037.mjs --apply-prod
+
+      - name: Deploy Backup Worker (fengqin-backup-prod)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          /tmp/cf-tools/node_modules/.bin/wrangler deploy --config deployment/cloudflare/backup-wrangler.toml
 
       - name: Deploy to Cloudflare Pages (fengqin-crm-prod)
         env:
@@ -36,10 +60,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret" >&2
-            exit 1
-          fi
           RESP=$(curl -sS -w "\n%{http_code}" -X POST \
             "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/fengqin-crm-prod/deployments" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
@@ -68,7 +88,11 @@ jobs:
           echo "Expected assets: $LOCAL_CSS | $LOCAL_JS"
           printf '%s' "$LIVE_HTML" | grep -q "$LOCAL_CSS"
           printf '%s' "$LIVE_HTML" | grep -q "$LOCAL_JS"
-          for p in /api/tools/leads /api/c2/students /api/teacher/today /api/settings/institution /api/c3/report/earned; do
+          PROTECTED_PATHS="/api/tools/leads /api/c2/students /api/teacher/today /api/settings/institution /api/c3/report/earned"
+          if [ -f "migrations/0037_assistant_feedback.sql" ]; then
+            PROTECTED_PATHS="$PROTECTED_PATHS /api/assistant/status /api/assistant/queue"
+          fi
+          for p in $PROTECTED_PATHS; do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://edu.fantasmearts.com${p}")
             echo "GET ${p} (anon) -> ${STATUS}"
             test "$STATUS" = "401"
