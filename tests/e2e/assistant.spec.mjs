@@ -236,9 +236,9 @@ test.describe('#23 枫琴助手（AI 助手）桌面与移动端全流程验收'
     }
   });
 
-  test('未配置密钥时降级保留队列，财务与老师角色不显示助手入口', async ({ browser, request }, info) => {
+  test('未配置密钥时降级保留队列，老师与学员不显示助手入口，且财务报表月份字号与主管直接锁月入口正常', async ({ browser, request }, info) => {
     const isMobile = Boolean(info.project.use.isMobile);
-    const h = await createHarness(browser, request, info, ['supervisor', 'finance', 'teacher']);
+    const h = await createHarness(browser, request, info, ['supervisor', 'teacher', 'student']);
     try {
       const sup = h.actors.supervisor.page;
       await sup.route('**/api/assistant/**', async route => {
@@ -286,14 +286,27 @@ test.describe('#23 枫琴助手（AI 助手）桌面与移动端全流程验收'
       await expect(panel.locator('.fq-ai-qitem')).toHaveCount(1);
       await expect(panel.locator('.fq-ai-qcard').first()).toBeDisabled();
       await expect(panel.locator('.fq-ai-input')).toBeDisabled();
+      if (isMobile) await panel.getByRole('button', { name: '关闭助手' }).click();
 
-      const fin = await h.openApp('finance', '#finance-overview');
-      await expect(fin.locator('.fq-ai-fab')).toHaveCount(0);
-      await expect(fin.locator('.fq-ai-topbtn')).toHaveCount(0);
+      // 验证「财务 › 月度报表」趋势柱状图月份文字为真实 HTML 12.5px，绝不被 SVG 放大成巨字
+      await gotoHash(sup, '#finance-reports');
+      const monthLabel = sup.locator('.v-trend-labels > span').first();
+      await expect(monthLabel).toBeVisible();
+      const fontSize = await monthLabel.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(11);
+      expect(fontSize).toBeLessThanOrEqual(15);
+
+      // 验证「财务 › 课酬结算」在未提交（draft）状态下主管直接看到「批准并锁定」主按钮
+      await gotoHash(sup, '#finance-pay');
+      await expect(sup.locator('.v-fin-banner').getByRole('button', { name: '批准并锁定' })).toBeVisible();
 
       const tch = await h.openApp('teacher');
       await expect(tch.locator('.fq-ai-fab')).toHaveCount(0);
       await expect(tch.locator('.fq-ai-topbtn')).toHaveCount(0);
+
+      const stu = await h.openApp('student');
+      await expect(stu.locator('.fq-ai-fab')).toHaveCount(0);
+      await expect(stu.locator('.fq-ai-topbtn')).toHaveCount(0);
 
       await h.healthy();
     } finally {

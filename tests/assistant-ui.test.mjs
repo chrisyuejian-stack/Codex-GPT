@@ -320,8 +320,8 @@ test("#23 SSE 分块解析：跨 chunk 边界与 CRLF 正常还原 status/answer
   assert.equal(events[3].data.request_id, "air_1");
 });
 
-test("#23 角色与权限门禁：仅主管/教务/顾问且具备 ai/use 挂载入口，其他角色不渲染入口且零请求", async () => {
-  for (const role of ["supervisor", "academic", "consultant"]) {
+test("#23/#24 角色与权限门禁：仅主管/教务/顾问/财务且具备 ai/use 挂载入口，其他角色不渲染入口且零请求", async () => {
+  for (const role of ["supervisor", "academic", "consultant", "finance"]) {
     const { body, FQAssistant } = await createAssistantEnv({ roles: [role], aiAllowed: true });
     assert.equal(FQAssistant.canUseClient(), true, role);
     assert.ok(body.querySelector(".fq-ai-fab"), `${role} 应挂载桌面胶囊`);
@@ -329,7 +329,6 @@ test("#23 角色与权限门禁：仅主管/教务/顾问且具备 ai/use 挂载
   }
 
   for (const blocked of [
-    { label: "finance", roles: ["finance"], aiAllowed: true },
     { label: "teacher", roles: ["teacher"], aiAllowed: true },
     { label: "student", roles: ["student"], aiAllowed: true },
     { label: "external_consultant", roles: ["external_consultant"], aiAllowed: true },
