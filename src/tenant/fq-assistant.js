@@ -29,14 +29,16 @@
 
   function uuid() {
     if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    const b = new Uint8Array(16);
     if (globalThis.crypto?.getRandomValues) {
-      const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
-      b[6] = (b[6] & 15) | 64;
-      b[8] = (b[8] & 63) | 128;
-      const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-      return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+      globalThis.crypto.getRandomValues(b);
+    } else {
+      for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
     }
-    return "id_" + Date.now() + "_" + Math.random().toString(16).slice(2, 10);
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
   }
 
   const ssGet = (k, fallback) => {
@@ -590,6 +592,18 @@
       return;
     }
 
+    if (baseHash === "finance") {
+      if (globalThis.location) globalThis.location.hash = "finance-overview";
+      return;
+    }
+
+    if (baseHash === "settings") {
+      if (globalThis.location) {
+        globalThis.location.hash = ref?.type === "employee" ? "settings-accounts" : "settings-institution";
+      }
+      return;
+    }
+
     if (baseHash && globalThis.location) {
       globalThis.location.hash = baseHash;
     }
@@ -597,6 +611,7 @@
 
   // ---------- 接口请求 ----------
   const apiBase = () => (typeof base === "string" ? base : "/");
+  const feedbackIdemKeys = new Map();
 
   async function fetchStatus() {
     if (statusLoading) return;
@@ -643,7 +658,12 @@
 
   function reportFeedback(requestId, card, action) {
     if (!requestId || !card?.id || !card?.kind) return;
-    const key = "fb:" + requestId + ":" + card.id + ":" + action;
+    const sig = requestId + "|" + card.id + "|" + action;
+    let key = feedbackIdemKeys.get(sig);
+    if (!key) {
+      key = uuid();
+      feedbackIdemKeys.set(sig, key);
+    }
     fetch(apiBase() + "api/assistant/feedback", {
       method: "POST",
       headers: {
@@ -1322,7 +1342,16 @@
       const refsBar = n("div", null, { class: "fq-ai-refs", "aria-label": "关联对象" });
       for (const r of msg.refs) {
         if (!r?.label) continue;
-        const prefix = r.type === "student" ? "学员 · " : r.type === "lead" ? "线索 · " : r.type === "teacher" ? "老师 · " : "";
+        const prefix =
+          r.type === "student"
+            ? "学员 · "
+            : r.type === "lead"
+              ? "线索 · "
+              : r.type === "teacher"
+                ? "老师 · "
+                : r.type === "employee"
+                  ? "员工 · "
+                  : "";
         const rb = n("button", prefix + r.label + " →", {
           type: "button",
           class: "fq-ai-refbtn",
