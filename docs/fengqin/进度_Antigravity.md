@@ -211,3 +211,18 @@
   - 新增 `tests/assistant-ui.test.mjs`（4 项单测）与 `tests/e2e/assistant.spec.mjs`（桌面 `1280×800` + 手机 `390×844` 共 6 项端到端用例），同步刷新 `visual-regression.spec.mjs` 3 张受顶栏/胶囊影响的基线快照。
 - 门禁结果：`npm run build` 通过；源码模式 `406/406` 通过；`TEST_BUNDLE=1` 打包模式 `406/406` 通过；`assistant.spec.mjs` `6/6` 通过；全站打包态 `@smoke` `36/36` 通过；`visual-regression.spec.mjs` `2/2` 通过。
 - 发布衔接：因合入 `main` 会触发 `.github/workflows/deploy-pages.yml` 自动部署，前端 PR 暂挂起不单独合入，待 GPT 的 `codex/assistant-api` 提 PR 后统一审查、全栈联调、演练并执行生产 `0037` 迁移、配置 `DEEPSEEK_API_KEY` 后一起上线。
+
+## 2026-12-06 · #23 全栈联调、红队加固、`0037` 演练与生产上线（`main@ea3a533`）
+
+- **交叉审查与全栈联调（PR #58 × PR #60 × PR #59）**：
+  - 前端 PR #58 追加 `16f9c69` 对齐后端严格的 RFC-4122 UUID `Idempotency-Key` 格式及 `#finance` → `#finance-overview`、`#settings` 员工引用路由；
+  - 引入 Grok 的 PR #59（`tests/assistant-redteam.test.mjs`）交叉实测 PR #60，捕获 3 处边界缺陷（① 顾问/教务无 `accounts.read` 导致对话中同事真名明文发往模型；② 收回 `academic` 的 `leads.read` 导致整个助手抛 `tool_identity_permission` 不可用；③ 模型未调工具时用户自己提及的姓名被抹空及非 24 位 hex 伪造 ID 未剥离），交 GPT 于 `32dc0f6` 修复并保留严格 `seen` 授权边界；
+  - 合流门禁全绿：`npm run build` ✅、`npm run test:migrations:preflight`（37 迁移、85 表、0 外键错误）✅、源码态单测 `431/431` ✅、`TEST_BUNDLE=1` 打包态单测 `431/431` ✅、Playwright 双端 `assistant.spec.mjs` `6/6` ✅。
+- **`0037` 临时库全量演练、生产迁移与上线核对（Actions Run `47665284510`）**：
+  - 新增 `deployment/cloudflare/d1-migrate-0037.mjs` 并升级 `.github/workflows/deploy-pages.yml`（PR #58、#61–#63）：
+    1. 在 APAC 临时库 `fengqin-parity-tmp`（`f59f6dba-c897-4f55-b5e2-2e6a1ccb49b7`）完成 0001–0036 建表、生产数据拓扑分块回填（含 `tenant_branding.login_bg` / `audit_log.after_json` 超 16K 大字段分段与 70 个触发器暂挂重建）、基线对齐核对、`0037` 执行（`14.74ms`）与 `UNIQUE`/`CHECK` 约束探针验证，随后自动永久删除临时库与 `/tmp` 临时文件（见 `docs/qa/迁移演练_2026-12-06.md`）；
+    2. 记录生产 D1 `fengqin-crm-prod` 迁移前 Time Travel 回滚书签：`000012b0-00000000-00005139-6c1b54fcb5452609761b74a450797648`；
+    3. 执行生产 `0037_assistant_feedback.sql`（`15.45ms`，表数 `84→85`、触发器 `70`、既有行数 `students=2/users=5/teachers=7/lessons=29/leads=1` 零变化）；
+    4. 紧接更新备份 Worker `fengqin-backup-prod`（Version `93083861-036d-44c3-8e13-f70f587078ae`，`FULL_BACKUP_VERSION = 37` + 180 天 `assistantCleanup`）与 Cloudflare Pages `fengqin-crm-prod`（Deployment `02d11010-73e2-41e8-8789-49d4f358aaba`，SW `31958c9ab807`）。
+  - 线上只读核对：`GET /api/setup` 返回 `{"initialized":true}`；`test:remote:public` 桌面（`1440×900`）+ 手机（`390×844`）零报错零溢出，`/login` 静态资源 `tenant.css?v=0c64e7930f37`、`tenant.js?v=8cccc1521999` SHA-256 与本地 `dist/` 完全一致；7 个受保护接口（含 `/api/assistant/status`、`/api/assistant/queue`）未登录均返回 `401`。
+
