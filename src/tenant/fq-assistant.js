@@ -7,7 +7,7 @@
 
   const n = el;
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const P1_ROLES = ["supervisor", "academic", "consultant"];
+  const P1_ROLES = ["supervisor", "academic", "consultant", "finance"];
   const CONV_PREFIX = "fq_ai_conv_v1:";
   const UI_PREFIX = "fq_ai_ui_v1:";
   const QHIDE_PREFIX = "fq_ai_qhide_v1:";
@@ -18,13 +18,16 @@
       ? todayBJ()
       : new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date());
 
-  function defaultCloseMonth() {
-    const d = bjtToday();
-    const dayNum = Number(d.slice(8, 10));
-    if (dayNum > 25) return d.slice(0, 7);
-    const y = Number(d.slice(0, 4)),
+  const currMonthBJ = () => bjtToday().slice(0, 7);
+  function prevMonthBJ() {
+    const d = bjtToday(),
+      y = Number(d.slice(0, 4)),
       m = Number(d.slice(5, 7));
     return m === 1 ? y - 1 + "-12" : y + "-" + String(m - 1).padStart(2, "0");
+  }
+  function defaultCloseMonth() {
+    const d = bjtToday();
+    return Number(d.slice(8, 10)) > 25 ? currMonthBJ() : prevMonthBJ();
   }
 
   function uuid() {
@@ -146,13 +149,18 @@
       variants: [
         ["今日", { range: "day" }],
         ["本周", { range: "week" }],
-        ["本月", { range: "month" }],
+        ["本月", { range: "month", _monthPick: "curr" }],
+        ["上月", { range: "month", _monthPick: "prev" }],
       ],
     },
     month_close_check: {
       title: "月结检查",
-      desc: "程序逐项核查未点名、待核对收款、课酬与锁月状态",
+      desc: "核查未点名、待核对收款、实收与课酬汇总及锁月状态",
       chip: "月结检查",
+      variants: [
+        ["上月", { _monthPick: "prev" }],
+        ["本月", { _monthPick: "curr" }],
+      ],
     },
     lead_triage: {
       title: "线索分诊",
@@ -360,12 +368,13 @@
   function defaultRoleActions() {
     const roles = Array.isArray(me?.user?.roles) ? me.user.roles : [];
     const out = ["my_brief"];
-    if (roles.includes("supervisor")) out.push("business_brief", "month_close_check");
-    if (
-      roles.some((r) => ["supervisor", "consultant"].includes(r)) &&
-      (typeof enabled !== "function" || enabled("leads"))
-    ) {
-      out.push("lead_triage", "followup_from_chat");
+    if (roles.includes("supervisor")) out.push("business_brief");
+    if (roles.some((r) => ["supervisor", "finance"].includes(r))) out.push("month_close_check");
+    const canReadLeads = typeof enabled === "function" ? enabled("leads", "read") : roles.some((r) => ["supervisor", "academic", "consultant"].includes(r));
+    const canUpdateLeads = typeof enabled === "function" ? enabled("leads", "update") : canReadLeads;
+    if (canReadLeads) {
+      out.push("lead_triage");
+      if (canUpdateLeads) out.push("followup_from_chat");
     }
     return out;
   }
@@ -834,17 +843,30 @@
 
   async function triggerRun(action, customParams = null, userLabel = "") {
     if (busy || !isConfigured()) return;
-    const ctx = effectiveContext();
+    const baseCtx = effectiveContext();
     const params = { ...(customParams || {}) };
+    const monthPick = params._monthPick;
+    delete params._monthPick;
+    const pickedMonth = monthPick === "prev" ? prevMonthBJ() : monthPick === "curr" ? currMonthBJ() : "";
+    let ctx = baseCtx;
+
     if (action === "my_brief" && !params.range) params.range = "day";
     if (action === "business_brief" && !params.range) params.range = "month";
+    if (action === "business_brief" && pickedMonth) {
+      params.month = pickedMonth;
+      ctx = { ...(baseCtx || { route: location.hash || "#today" }), period: { month: pickedMonth } };
+    }
     if (action === "month_close_check" && !params.month) {
-      params.month = ctx?.period?.month || defaultCloseMonth();
+      params.month = pickedMonth || ctx?.period?.month || defaultCloseMonth();
     }
     if (action === "lead_triage" && !params.lead_id && ctx?.object?.type === "lead") {
       params.lead_id = ctx.object.id;
     }
 
+    const briefPeriodLabel =
+      pickedMonth && params.range === "month"
+        ? pickedMonth
+        : { day: "今日", week: "本周", month: ctx?.period?.month || "本月" }[params.range] || "本月";
     const label =
       userLabel ||
       (action === "my_brief"
@@ -852,7 +874,7 @@
           ? "生成我的本周简报"
           : "生成我的今日简报"
         : action === "business_brief"
-          ? "生成机构经营简报（" + ({ day: "今日", week: "本周", month: "本月" }[params.range] || "本月") + "）"
+          ? "生成机构经营简报（" + briefPeriodLabel + "）"
           : action === "month_close_check"
             ? "执行月结检查（" + params.month + "）"
             : action === "lead_triage"

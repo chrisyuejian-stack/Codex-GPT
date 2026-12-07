@@ -236,9 +236,9 @@ test.describe('#23 枫琴助手（AI 助手）桌面与移动端全流程验收'
     }
   });
 
-  test('未配置密钥时降级保留队列，财务与老师角色不显示助手入口', async ({ browser, request }, info) => {
+  test('未配置密钥时降级保留队列，财务可用助手与月检、老师学员不显示入口，且主管可在draft状态一步直接锁月', async ({ browser, request }, info) => {
     const isMobile = Boolean(info.project.use.isMobile);
-    const h = await createHarness(browser, request, info, ['supervisor', 'finance', 'teacher']);
+    const h = await createHarness(browser, request, info, ['supervisor', 'finance', 'teacher', 'student']);
     try {
       const sup = h.actors.supervisor.page;
       await sup.route('**/api/assistant/**', async route => {
@@ -286,14 +286,45 @@ test.describe('#23 枫琴助手（AI 助手）桌面与移动端全流程验收'
       await expect(panel.locator('.fq-ai-qitem')).toHaveCount(1);
       await expect(panel.locator('.fq-ai-qcard').first()).toBeDisabled();
       await expect(panel.locator('.fq-ai-input')).toBeDisabled();
+      await panel.getByRole('button', { name: '关闭助手' }).click();
 
+      // 1. 验证「财务 › 月度报表」趋势柱状图月份文字为真实 HTML 12.5px，绝不被 SVG 放大成巨字
+      await gotoHash(sup, '#finance-reports');
+      const monthLabel = sup.locator('.v-trend-labels > span').first();
+      await expect(monthLabel).toBeVisible();
+      const fontSize = await monthLabel.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(11);
+      expect(fontSize).toBeLessThanOrEqual(15);
+
+      // 2. 真实后端联调：主管在未提交（draft）月份直接点「批准并锁定」一步锁月成功
+      await gotoHash(sup, '#finance-pay');
+      // 切到无待销课的过往月份（连点两次上月），验证 draft 一步锁月闭环
+      await sup.locator('.v-fin-bar button').first().click();
+      await sup.locator('.v-fin-bar button').first().click();
+      const approveBtn = sup.locator('.v-fin-banner').getByRole('button', { name: '批准并锁定' });
+      await expect(approveBtn).toBeVisible();
+      await approveBtn.click();
+      await sup.getByRole('dialog').last().getByRole('button', { name: '确认' }).click();
+      await expect(sup.locator('.v-fin-banner')).toContainText('已锁定');
+      await expect(sup.locator('.v-fin-banner').getByRole('button', { name: '解锁' })).toBeVisible();
+
+      // 3. 真实后端联调：财务角色直连真实 /api/assistant/status 与 queue，可见月结检查与我的简报，不可见经营简报与线索分诊
       const fin = await h.openApp('finance', '#finance-overview');
-      await expect(fin.locator('.fq-ai-fab')).toHaveCount(0);
-      await expect(fin.locator('.fq-ai-topbtn')).toHaveCount(0);
+      await (isMobile ? fin.locator('.fq-ai-topbtn') : fin.locator('.fq-ai-fab')).click();
+      const finPanel = fin.locator('.fq-ai-panel');
+      await expect(finPanel).toBeVisible();
+      await expect(finPanel.locator('.fq-ai-qcard[data-action="month_close_check"]')).toBeVisible();
+      await expect(finPanel.locator('.fq-ai-qcard[data-action="my_brief"]')).toBeVisible();
+      await expect(finPanel.locator('.fq-ai-qcard[data-action="business_brief"]')).toHaveCount(0);
+      await expect(finPanel.locator('.fq-ai-qcard[data-action="lead_triage"]')).toHaveCount(0);
 
       const tch = await h.openApp('teacher');
       await expect(tch.locator('.fq-ai-fab')).toHaveCount(0);
       await expect(tch.locator('.fq-ai-topbtn')).toHaveCount(0);
+
+      const stu = await h.openApp('student');
+      await expect(stu.locator('.fq-ai-fab')).toHaveCount(0);
+      await expect(stu.locator('.fq-ai-topbtn')).toHaveCount(0);
 
       await h.healthy();
     } finally {

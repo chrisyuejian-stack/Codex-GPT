@@ -99,24 +99,26 @@
         act: enabled("teacher_pay") ? ["查看明细 →", () => go("finance-pay")] : null,
       });
     } else steps.push({ state: "off", title: "课酬", note: "没有课酬权限" });
-    // 4 提交并锁定（状态取自原月度结算）
+    // 4 提交并锁定（状态取自原月度结算；主管可直接批准并锁定）
     const before = steps.slice(0, 2).filter((s) => s.state !== "done").length;
+    const canApprove = enabled("settlements", "approve"),
+      canSubmit = enabled("settlements", "submit");
     if (status === "locked") steps.push({ state: "done", title: "提交并锁定", em: "· 已锁定" });
     else if (status === "pending")
       steps.push({
         state: "wait",
         title: "提交并锁定",
         em: "· 待主管批准",
-        act: enabled("settlements", "approve") ? ["去批准 →", () => go("finance-pay")] : null,
-        note: enabled("settlements", "approve") ? "" : "财务已提交，等主管批准",
+        act: canApprove ? ["去批准 →", () => go("finance-pay")] : null,
+        note: canApprove ? "" : "财务已提交，等主管批准",
       });
     else if (!before)
       steps.push({
         state: "todo",
         title: "提交并锁定",
-        em: "· 可以提交了",
-        act: enabled("settlements", "submit") ? ["去提交 →", () => go("finance-pay")] : null,
-        note: enabled("settlements", "submit") ? "" : "由财务提交结算",
+        em: canApprove ? "· 可以锁定了" : "· 可以提交了",
+        act: canApprove ? ["去批准锁定 →", () => go("finance-pay")] : canSubmit ? ["去提交 →", () => go("finance-pay")] : null,
+        note: canApprove || canSubmit ? "" : "由财务或主管处理结算",
       });
     else steps.push({ state: "off", title: "提交并锁定", note: "前面完成后可用" });
 
@@ -130,10 +132,19 @@
           : status === "pending"
             ? mm + "结账 · 已提交，等主管批准"
             : before
-              ? mm + "结账 · 还差 " + before + " 步就能提交"
-              : mm + "结账 · 可以提交了",
+              ? mm + "结账 · 还差 " + before + " 步就能" + (canApprove ? "锁定" : "提交")
+              : canApprove
+                ? mm + "结账 · 可以直接锁定了"
+                : mm + "结账 · 可以提交了",
       ),
-      n("span", status === "locked" ? "课程、出勤和课时流水不可再改，付款记录仍可登记" : "提交后由主管批准并锁定本月"),
+      n(
+        "span",
+        status === "locked"
+          ? "课程、出勤和课时流水不可再改，付款记录仍可登记"
+          : canApprove
+            ? "核对无误后可直接批准并锁定本月"
+            : "提交后由主管批准并锁定本月",
+      ),
     );
     const list = n("ol", null, { class: "fq-fin-steps" });
     for (const s of steps) {

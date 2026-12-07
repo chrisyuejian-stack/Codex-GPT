@@ -226,3 +226,20 @@
     4. 紧接更新备份 Worker `fengqin-backup-prod`（Version `93083861-036d-44c3-8e13-f70f587078ae`，`FULL_BACKUP_VERSION = 37` + 180 天 `assistantCleanup`）与 Cloudflare Pages `fengqin-crm-prod`（Deployment `02d11010-73e2-41e8-8789-49d4f358aaba`，SW `31958c9ab807`）。
   - 线上只读核对：`GET /api/setup` 返回 `{"initialized":true}`；`test:remote:public` 桌面（`1440×900`）+ 手机（`390×844`）零报错零溢出，`/login` 静态资源 `tenant.css?v=0c64e7930f37`、`tenant.js?v=8cccc1521999` SHA-256 与本地 `dist/` 完全一致；7 个受保护接口（含 `/api/assistant/status`、`/api/assistant/queue`）未登录均返回 `401`。
 
+## 2026-12-06 · #24 线上实测三项反馈修复：财务图表字号、主管直接锁月与枫琴助手收款/权限对齐（`antigravity/finance-chart-lock-assistant`）
+
+- **根因彻查与产品确认**：
+  1. **未锁月前助手读不到 11 月收款**：`month_close_check` 读取 `c3/receipts` 后未使用即丢弃；未锁月时 `finance/settlement` 无金额字段；`get_finance_month` 未整形易触发 12KB 上限裁剪且未包含当月收款明细工具；`business_brief` 默认仅查当月。同时核查全角色权限并经用户拍板：向 `finance` 角色开放枫琴助手与财务/月检能力（不含 `business_brief`），`academic` 严格跟随 CRM `can()`（默认开放线索工具，财务/收款金额仅在后台授予学费/课酬读取权限时放行）。
+  2. **财务月度报表柱状图月份数字巨大**：`app.js` 切换路由时先设 `body.hidden = true`，导致 `v2f.js` `reports()` 读取 `c.clientWidth = 0`，`trendChart` 按最小 `viewBox="0 0 300 180"` 绘制后被 `.v-trend { width: 100% }` 放大 4~5 倍。
+  3. **必须财务先提交才能主管锁月**：`permissions.js` 排除了主管的 `settlements.submit`，`finance.js` 写死了双人复核（`status !== "pending"` 与 `submitted_by === user.id` 拦截）。
+- **前端修改与契约落盘**：
+  - `src/tenant/v2f.js` + `src/tenant/v2.css`：将趋势图月份文字从 SVG `<text>` 移出为真实 HTML 等宽列 `.v-trend-labels`（固定 `12.5px`），并从可见父容器测量图表宽度、约束最大高度 `210px`。
+  - `src/tenant/v2f.js` + `src/tenant/fq-finance.js` + `src/tenant/app.js`：未锁月（含 `draft`）状态下对主管直接展示「批准并锁定」一键入口。
+  - `src/tenant/fq-assistant.js` + `tests/e2e/assistant.spec.mjs`：`P1_ROLES` 纳入 `finance`、对齐 `defaultRoleActions`、为 `business_brief` 与 `month_close_check` 增加「上月 / 本月」快捷切换胶囊，并补充报表月份字号与主管锁月按钮 E2E 断言。
+  - 后端契约已写入 `docs/fengqin/接口变更.md`（#24 节）与 `AI助手设计.md`（§9），交 GPT 在 `codex/assistant-finance-and-supervisor-lock` 实现后合流上线。
+- **PR #66 后端代码审查与前后端合流全栈联调（2026-12-07）**：
+  - 逐文件审查 GPT 提交的 PR #66（`39b2a65`）：`permissions.js` 补齐主管 `settlements.submit` 与财务 `ai/use`；`worker.js` + `assistant.js` 同步放行财务助手入口；`finance.js` 支持主管 `draft` 一步批准锁月、自提自批及 `pending` 传入 `direct: true` 刷新指纹按最新数据锁月（保留未销课/待确认阻断与原子课酬快照）；`assistant-actions.js` 补齐 `closeFacts` 实时实收/笔数/课酬/成本事实与教务 `can("leads")` 对齐；`assistant-tools.js` 独立降级整形 `get_finance_month`（<8KB）并新增 `list_month_payments`（按分累加、北京月份筛选、D3 脱敏）；`assistant-queue.js` 按 `tuition.read` 放行收款核对队列。
+  - 前端 `v2f.js` 联动补齐 `pending` 状态数据变更 `409` 时二次确认传入 `direct: true` 按当前最新数额直接锁定，`fq-assistant.js` 在 `business_brief` 指定月份时同步携带 `params.month`，并在 `tests/e2e/assistant.spec.mjs` 增补真实后端下「主管 `draft` 一步锁月」与「财务账号打开助手查看月结检查且隐藏经营简报/线索分诊」双端 E2E 闭环断言。
+
+
+

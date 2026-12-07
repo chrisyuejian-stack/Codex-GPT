@@ -13,7 +13,6 @@ import {
 test("助手角色矩阵、动作白名单、未配置降级与参数在流开始前拒绝", () =>
   school(async (s) => {
     for (const role of [
-      "finance",
       "teacher",
       "student",
       "external_consultant",

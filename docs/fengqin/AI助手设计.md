@@ -412,3 +412,20 @@ CREATE INDEX ai_usage_assistant_request ON ai_usage(tenant_id,request_id,user_id
 ### GPT 实施同步（2026-12-06）
 
 上述澄清在实现前先登记于 `接口变更.md`。P1 `followup_from_chat` 只返回该线索的一张合法回访预填卡片；模型未提供可用卡片时按模型错误退回额度。read-batch 的助手专用只读扩展单列校验，原有前后端精确名单与动态正则不变。
+
+---
+
+## 9. v1.1 线上实测补充决定（2026-12-06，#24，无新迁移）
+
+用户配置生产 `DEEPSEEK_API_KEY` 实测后拍板以下两项对齐（详见 `接口变更.md` #24 节）：
+
+1. **未提交/未锁月前实时读取收款数额与明细**：
+   - `month_close_check` 的 `closeFacts` 补充读取按权限脱敏后的当月 `receipt_total_amount`（实收总额）、`receipt_payment_count`（收款笔数）、`due_amount`（待收欠费）、`earned_amount`（确认收入）、`teacher_pay_amount`（课酬）、`cost_amount`（其他成本）及 `settlement_status`。
+   - `get_finance_month(month)` 增加命名结构化整形（`{ month, settlement, receipts_summary, due_items, report_summary, earned_dimensions }`）与子接口独立权限降级，避免 `c3/report/earned` 全量课次明细撑爆 12KB 上限或混淆待收课时包与实收流水。
+   - 新增只读工具 `list_month_payments(month)`（基于 `credits/payments` 按北京时间收款月份筛选，要求 `tuition.read`），支持查询指定月份未锁月或已锁月的收款流水。
+   - `business_brief` 请求参数 `params` 允许传入可选 `month`（前端同步提供「上月 / 本月」快捷切换胶囊）。
+2. **四角色权限矩阵对齐（A1 + A2）**：
+   - **可用助手角色扩为 4 类**：`supervisor`（主管）、`academic`（教务）、`consultant`（内部顾问）、**`finance`（财务）**；`external_consultant`、`teacher`、`student` 继续返回 `403`。
+   - **`finance`（财务）**：可用 `my_brief`、`month_close_check`、`payment_check` 队列、`get_finance_month`、`list_month_payments` 等具备对应模块读取权限的能力；不含 `business_brief`，默认不含线索。
+   - **`academic`（教务）严格跟随 `can(user, policy, ...)`**：默认拥有 `leads` 权限故开放 `search_leads`、`get_lead`、`lead_triage`、`followup_from_chat`；财务与收款金额默认对教务隐藏，仅当主管在「设置 › 角色权限」向教务授予 `tuition.read` / `teacher_pay.read` 时，助手同步放行对应财务工具与字段。
+

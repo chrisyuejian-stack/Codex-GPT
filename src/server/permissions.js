@@ -145,7 +145,7 @@ export function can(user, policy, module, action, record) {
   )
     return roles.includes("supervisor");
   if (module === "settlements" && action === "submit")
-    return roles.includes("finance");
+    return roles.some((r) => ["supervisor", "finance"].includes(r));
   if (module === "settings" && action === "configure_absence")
     return roles.includes("supervisor");
   // 不可委派的账号安全边界优先于任何自定义授权。
@@ -288,7 +288,7 @@ function identityPermission(user, policy, module, action, record) {
     if (module === 'prices') return action === 'write' ? supervisor : action === 'read' && (supervisor || academic || consultant || roles.includes('finance'));
 
     if (module === 'school_db') return action === 'read' && (supervisor || academic || consultant);
-    if (module === 'ai') return action === 'use' && (supervisor || academic || consultant ||
+    if (module === 'ai') return action === 'use' && (supervisor || academic || consultant || roles.includes('finance') ||
       (teacher && record?.tool === 'feedback' &&
        !!user.teacher_id && record?.teacher_id === user.teacher_id));
     if (module === 'feedback') return action === 'confirm' ? supervisor || academic

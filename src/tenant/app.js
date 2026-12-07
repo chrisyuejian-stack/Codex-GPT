@@ -4615,8 +4615,8 @@ async function settlementForm(c) {
     await financePage(c);
   };
   if (enabled("settlements", "submit") && !record.locked)
-    panel.append(button("财务提交审批", () => run("submit"), "primary"));
-  if (enabled("settlements", "approve") && record.status === "pending")
+    panel.append(button("提交结算审批", () => run("submit"), "secondary"));
+  if (enabled("settlements", "approve") && !record.locked)
     panel.append(button("主管批准并锁月", () => run("approve"), "primary"));
   if (
     me.user.roles.includes("supervisor") &&

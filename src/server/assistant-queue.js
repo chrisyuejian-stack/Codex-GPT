@@ -35,7 +35,7 @@ export function sortQueue(rows) {
 export async function assistantQueue(io, user, policy) {
   const results = await Promise.all(
     queueKinds.map((kind) =>
-      kind === "payment_check" && !user.roles.includes("supervisor")
+      kind === "payment_check" && !can(user, policy, "tuition", "read")
         ? null
         : io.read("todo/inbox?scope=mine&type=" + kind + "&limit=20"),
     ),

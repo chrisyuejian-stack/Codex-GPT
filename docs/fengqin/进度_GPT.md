@@ -201,3 +201,13 @@ await expect(page.locator('.ui-sheet')).toHaveCount(0);
 - 已按要求从 PR #59 拉取原样红队单测运行：独立断言自检及五个非反馈主场景通过（另含五个嵌套检查）；唯一失败场景为 feedbackIsolation：echo 未签发 card_1，assistant_cards 校验返回404，符合本轮预期。测试运行器计数11通过、2失败（同一失败场景及其父套件），0跳过；未修改红队断言或放宽反馈验证。临时文件已删除并取消暂存，不提交到 PR #60。
 - 定向回归14/14通过；完整 build / 源码与打包门禁运行后追加最终结果。仅改助手服务端、服务端测试与本进度，不改前端/任务板/项目状态；本轮无新迁移、不部署。
 - 最终门禁（Node v24.22.1）：`npm run build && npm test && TEST_BUNDLE=1 npm test` 顺序执行成功；源码 **427/427**、打包 **427/427**，均0失败/0跳过。全部模型调用均为本地模拟，无真实模型或线上验证。本追加交由 Antigravity 复审与联调，仍使用现有 PR #60，不新建 PR、不部署。
+
+## 2026-12-07：#24 主管直接锁月与助手财务权限对齐
+
+- 从显式更新后的 `origin/main@fb95075` 新建独立工作树及 `codex/assistant-finance-and-supervisor-lock`；已读 AGENTS、项目状态及远端 PR #65 的 #24 契约。仅改服务端、服务端测试和接口/本进度追加，不改前端、任务板或项目状态；无迁移、不部署。
+- 主管补齐 settlements.submit；draft批准自动填写提交人/时间/指纹并复用原锁月事务、汇总、课酬快照；允许自提自批。pending 默认仍检查指纹，direct严格布尔true时按最新数据刷新。已锁、乐观锁、operation_id、全月待确认/待销课及并发原子守卫保留。
+- month_close_check补齐实时实收/笔数及月报事实、程序输出结算状态；get_finance_month独立读取、按接口权限降级，移除逐课大数组并给维度样本总数；新增只读list_month_payments按北京月份筛选、完整合计与最多50笔展示，仍走原鉴权DTO、D3、12KiB/48KiB工具预算，不直接查业务库。
+- finance开放AI及助手入口（含Worker前置白名单）、财务工具/月检和有tuition.read时的收款核对队列；经营简报仍仅主管。academic线索能力遵循CRM can；财务金额按单独学费/课酬授权读取，默认教务/顾问仍不可读，外部顾问/老师/学员仍无助手入口。
+- 定向回归42/42通过，覆盖直接锁月/快照、自提自批、未销课409、pending默认防变更与direct刷新、11月draft实时实收与流水、完整角色矩阵、单授学费/课酬隔离、收回线索即时阻断、D3以及旧助手生命周期。补充北京月界、分位合计、50笔展示与全量计数、真实0/null与回退、摘要体积、队列按权限放行；最终完整门禁结果运行后追加。
+- 既有断言调整：finance.test原主管submit403改academic403；原解锁后draft必须重提的approve409改academic批准403（新增主管draft直锁正例）；assistant.test从拒绝角色列表移除finance，完整正反矩阵在新服务端测试覆盖；assistant-tools.test月检事实断言增加7个新字段。无删除或跳过测试；共享接口文档仅追加上述实现细节，交Antigravity合并#65时保留双方追加。
+- 最终门禁（Node v24.22.1）：`npm run build && npm test && TEST_BUNDLE=1 npm test` 顺序全绿；源码 **439/439**、打包 **439/439**，均0失败/0跳过。全部AI为离线provider/模拟HTTP，未验证真实模型或线上行为。请Antigravity结合#65重点联调主管draft/自提/最新数据锁月、财务助手入口、11月实收/流水、教务单领域授权与线索收权；本轮无生产写入或部署。

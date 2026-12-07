@@ -2383,9 +2383,12 @@ header.v-head {
 .v-fin-op strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .v-fin-op small { font-size: 11px; color: var(--ui-muted); }
 .v-trend-box { display: flex; flex-direction: column; gap: 8px; }
-.v-trend { width: 100%; height: auto; }
+.v-trend { display: block; width: 100%; height: auto; max-height: 210px; }
 .v-trend-grid { stroke: var(--ui-divider); stroke-width: 1; }
 .v-trend-label { fill: var(--ui-muted); font-size: 12px; }
+.v-trend-labels { display: flex; align-items: center; font-size: 12.5px; line-height: 1.4; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.v-trend-labels > span { flex: 1 1 0; text-align: center; min-width: 0; white-space: nowrap; }
+.v-trend-labels > span.is-now { color: var(--ui-text); font-weight: 600; }
 .v-trend-legend { display: flex; gap: 16px; font-size: 12px; color: var(--ui-secondary); }
 .v-trend-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .v-trend-legend i { width: 10px; height: 10px; border-radius: 3px; }

@@ -372,7 +372,7 @@
       api("finance/payroll?month=" + financeMonth),
       enabled("settlements") ? api("finance/settlement?month=" + financeMonth) : Promise.resolve(null),
     ]);
-    const rec = settlement?.record || { status: data.locked ? "locked" : "draft", locked: data.locked },
+    const rec = settlement?.record || { status: data.locked ? "locked" : "draft", locked: data.locked, version: 0 },
       [stText, stTone] = SETTLE[rec.status] || SETTLE.draft;
     vHead?.actions(exportBtn("finance"));
     c.replaceChildren();
@@ -384,15 +384,30 @@
     const acts = n("div", null, { class: "v-fin-banner-acts" });
     const run = async (action, title, consequence) => {
       if (!(await UI.confirm({ title, consequence, danger: false }))) return;
+      const post = (extra = {}) =>
+        api("finance/settlements/" + action, "POST", { month: financeMonth, version: rec.version ?? 0, reason: "", ...extra, operation_id: operation() });
       try {
-        await api("finance/settlements/" + action, "POST", { month: financeMonth, version: rec.version, reason: "", operation_id: operation() });
+        await post();
       } catch (e) {
+        if (action === "approve" && !e.details?.items?.length && String(e?.message || "").includes("数据已变更")) {
+          if (
+            !(await UI.confirm({
+              title: "按当前最新数额直接锁定 " + mm + "？",
+              consequence: e.message + "。确认后将按当前页面最新课酬与成本直接批准锁定本月。",
+              danger: false,
+            }))
+          )
+            return;
+          await post({ direct: true });
+          await payroll(c);
+          return;
+        }
         // 本月还有上完没销的课：把是哪几节列在结算条下面，处理完再提交。
         if (!e.details?.items?.length) throw e;
         banner.querySelector(".v-fin-block")?.remove();
         const box = n("div", null, { class: "v-fin-block", role: "alert" });
         const total = e.details.total || e.details.items.length;
-        box.append(n("p", "还有 " + total + " 节课上完了但没销课，先处理完才能" + (action === "approve" ? "批准" : "提交") + "：", { class: "v-fin-block-title" }));
+        box.append(n("p", "还有 " + total + " 节课上完了但没销课，先处理完才能" + (action === "approve" ? "批准锁定" : "提交") + "：", { class: "v-fin-block-title" }));
         const list = n("ul");
         for (const x of e.details.items)
           list.append(n("li", String(x.start_at || "").slice(0, 16).replace("T", " ") + " · " + (x.course_name || "") + " · " + (x.teacher_name || "") + " · 待销：" + (x.student_names || []).join("、")));
@@ -408,13 +423,18 @@
       await payroll(c);
     };
     if (rec.status === "pending") {
-      say.append(mm + "结算已由财务提交，等待主管批准。批准锁定后，" + mm + "的课程、出勤、课时流水不可再改，教师端课酬显示“已确认”。");
+      say.append(mm + "结算已提交，等待主管批准。批准锁定后，" + mm + "的课程、出勤、课时流水不可再改，教师端课酬显示“已确认”。");
       if (me.user.roles.includes("supervisor")) acts.append(button("退回", () => settlementForm(c)));
       if (enabled("settlements", "approve"))
         acts.append(button("批准并锁定", () => run("approve", "批准并锁定 " + mm + "？", "锁定后本月课程、出勤和课时流水不可修改；付款记录仍可登记。"), "primary"));
     } else if (rec.locked || rec.status === "locked") {
       say.append(mm + "已锁定：课程、出勤和课时流水不可再改，付款记录可以继续登记。");
       if (me.user.roles.includes("supervisor")) acts.append(button("解锁", () => settlementForm(c)));
+    } else if (enabled("settlements", "approve")) {
+      say.append(mm + "还没锁定结算。核对课酬和收款无误后，主管可直接批准并锁定本月（也可由财务先提交审批）。");
+      if (enabled("settlements", "submit"))
+        acts.append(button("提交待审", () => run("submit", "提交 " + mm + "结算？", "提交后进入待审状态；你也可以直接点“批准并锁定”一步完成。")));
+      acts.append(button("批准并锁定", () => run("approve", "直接批准并锁定 " + mm + "？", "锁定后本月课程、出勤和课时流水不可修改；付款记录仍可登记。"), "primary"));
     } else {
       say.append(mm + "还没提交结算。核对课酬和付款后由财务提交，主管批准后锁定。");
       if (enabled("settlements", "submit"))
@@ -582,12 +602,12 @@
       ["teacher_pay_amount", "课酬", "v-s-pay"],
       ["cost_amount", "成本", "v-s-cost"],
     ].filter(([k]) => trend.some((r) => k in r));
-    // 按页面实际宽度画，文字不被缩放；手机上更矮一些。
-    const W = Math.max(300, Math.round(width || 720)),
-      H = W < 600 ? 180 : 220,
-      top = 16,
-      bottom = 28,
-      left = 8,
+    // 月份标签走真实 HTML Flex 等宽列（固定 12.5px，永不随 SVG viewBox 放大变形）；SVG 仅绘制柱体与网格。
+    const W = Math.max(320, Math.min(1200, Math.round(width > 0 ? width : 760))),
+      H = W < 600 ? 156 : 192,
+      top = 12,
+      bottom = 2,
+      left = 0,
       plot = H - top - bottom;
     const max = Math.max(1, ...trend.flatMap((r) => series.map(([k]) => Math.abs(Number(r[k]) || 0))));
     const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "v-trend", role: "img", "aria-label": "近 6 个月" + incomeLabel + "、课酬、成本" });
@@ -596,7 +616,8 @@
       svg.append(sv("line", { x1: left, x2: W, y1: y, y2: y, class: "v-trend-grid" }));
     }
     const slot = (W - left) / trend.length,
-      bw = Math.min(22, (slot - 24) / series.length);
+      bw = Math.max(8, Math.min(22, (slot - 24) / series.length));
+    const labels = n("div", null, { class: "v-trend-labels", "aria-hidden": "true" });
     trend.forEach((r, i) => {
       const x0 = left + slot * i + (slot - bw * series.length - 4 * (series.length - 1)) / 2;
       series.forEach(([k, label, cls], j) => {
@@ -607,7 +628,7 @@
         rect.append(sv("title", {}, r.month + " " + label + " " + (raw === null || raw === undefined ? "无数据" : F.money(raw))));
         svg.append(rect);
       });
-      svg.append(sv("text", { x: left + slot * i + slot / 2, y: H - 8, class: "v-trend-label", "text-anchor": "middle" }, Number(r.month.slice(5)) + " 月"));
+      labels.append(n("span", Number(r.month.slice(5)) + " 月", { class: i === trend.length - 1 ? "is-now" : "" }));
     });
     const box = n("div", null, { class: "v-trend-box" }),
       legend = n("div", null, { class: "v-trend-legend" });
@@ -616,7 +637,7 @@
       it.append(n("i", null, { class: cls }), label);
       legend.append(it);
     }
-    box.append(legend, svg);
+    box.append(legend, svg, labels);
     return box;
   }
   function renderEarnedDetails(host, data, { initialFilter = "all", initialQuery = "", onClose = null } = {}) {
@@ -902,7 +923,11 @@
     c.append(ops);
     if (data.trend?.length) {
       const p = V().panel("近 6 个月趋势");
-      p.append(trendChart(data.trend, basis === "earned" ? "earned_amount" : "tuition_amount", basis === "earned" ? "确认收入" : "实收", c.clientWidth - 46));
+      const hostW =
+        c.clientWidth > 0
+          ? c.clientWidth
+          : c.parentElement?.clientWidth || (window.innerWidth > 900 ? window.innerWidth - 280 : window.innerWidth);
+      p.append(trendChart(data.trend, basis === "earned" ? "earned_amount" : "tuition_amount", basis === "earned" ? "确认收入" : "实收", hostW - 46));
       if (basis === "earned" && data.trend.some((r) => r.earned_amount === null))
         p.append(n("p", "新口径上线前已锁定的月份没有确认收入，图中留空。", { class: "v-muted v-fin-note" }));
       c.append(p);
