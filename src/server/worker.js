@@ -350,7 +350,7 @@ async function tenantApi(req, env, resolved, url, context) {
   if (!tenantAuthenticatedApi(path)) return neutral404();
   let user = context?.user ?? (await authenticate(req, env, t, base, resolved));
   const policy = context?.policy ?? (await r.policy());
-  if(assistantPath(path) && (!user.roles.some(x=>['supervisor','academic','consultant'].includes(x)) || !can(user,policy,'ai','use'))) fail(403,'没有枫琴助手权限','assistant_forbidden');
+  if(assistantPath(path) && (!user.roles.some(x=>['supervisor','academic','consultant','finance'].includes(x)) || !can(user,policy,'ai','use'))) fail(403,'没有枫琴助手权限','assistant_forbidden');
   if (
     user.roles.includes("student") &&
     !["GET", "HEAD"].includes(req.method) &&

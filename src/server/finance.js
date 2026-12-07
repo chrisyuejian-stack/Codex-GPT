@@ -1135,13 +1135,19 @@ async function writeApi(req, env, tenant, user, policy, path, url, body) {
       row.submitted_fingerprint = await settlementFingerprint(ctx);
       row.reason = "";
     } else if (action === "approve") {
-      if (row.status !== "pending" || row.locked) fail(409, "请先由财务提交");
-      if (row.submitted_by === user.id) fail(403, "提交人与批准人必须不同");
-      if (
-        !row.submitted_fingerprint ||
-        row.submitted_fingerprint !== (await settlementFingerprint(ctx))
-      )
-        fail(409, "提交后本月结算数据已变更，请财务重新提交");
+      if (row.locked) fail(409, "月份已锁定");
+      const fingerprint = await settlementFingerprint(ctx);
+      if (row.status === "draft") {
+        row.submitted_by = user.id;
+        row.submitted_at = now();
+        row.submitted_revision = null;
+        row.submitted_fingerprint = fingerprint;
+        row.reason = "";
+      } else if (d.direct === true) {
+        row.submitted_fingerprint = fingerprint;
+      } else if (!row.submitted_fingerprint || row.submitted_fingerprint !== fingerprint) {
+        fail(409, "提交后本月结算数据已变更，请重新提交或按最新数据直接锁月");
+      }
       const payroll = calculatePayroll(ctx, contextPolicies(ctx)),
         token = randomId("snapshot");
       row.locked = 1;

@@ -384,9 +384,24 @@
     const acts = n("div", null, { class: "v-fin-banner-acts" });
     const run = async (action, title, consequence) => {
       if (!(await UI.confirm({ title, consequence, danger: false }))) return;
+      const post = (extra = {}) =>
+        api("finance/settlements/" + action, "POST", { month: financeMonth, version: rec.version ?? 0, reason: "", ...extra, operation_id: operation() });
       try {
-        await api("finance/settlements/" + action, "POST", { month: financeMonth, version: rec.version ?? 0, reason: "", operation_id: operation() });
+        await post();
       } catch (e) {
+        if (action === "approve" && !e.details?.items?.length && String(e?.message || "").includes("数据已变更")) {
+          if (
+            !(await UI.confirm({
+              title: "按当前最新数额直接锁定 " + mm + "？",
+              consequence: e.message + "。确认后将按当前页面最新课酬与成本直接批准锁定本月。",
+              danger: false,
+            }))
+          )
+            return;
+          await post({ direct: true });
+          await payroll(c);
+          return;
+        }
         // 本月还有上完没销的课：把是哪几节列在结算条下面，处理完再提交。
         if (!e.details?.items?.length) throw e;
         banner.querySelector(".v-fin-block")?.remove();

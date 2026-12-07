@@ -853,6 +853,7 @@
     if (action === "my_brief" && !params.range) params.range = "day";
     if (action === "business_brief" && !params.range) params.range = "month";
     if (action === "business_brief" && pickedMonth) {
+      params.month = pickedMonth;
       ctx = { ...(baseCtx || { route: location.hash || "#today" }), period: { month: pickedMonth } };
     }
     if (action === "month_close_check" && !params.month) {
