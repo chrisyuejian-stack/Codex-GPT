@@ -113,6 +113,7 @@ async function dto(row, user, policy, at) {
           Math.round((Date.parse(today) - Date.parse(dueDay)) / 86400000),
         )
       : 0;
+  const students = row.type === "attendance" ? JSON.parse(row.participant_students_json || "[]") : [];
   return {
     id: row.entity_id,
     group:
@@ -131,6 +132,13 @@ async function dto(row, user, policy, at) {
     type: row.type,
     subtype: row.subtype,
     title: row.title,
+    ...(row.type === "attendance" ? {
+      student_names: students.map(p => p.name),
+      student_ids: students.map(p => p.id),
+      teacher_id: row.teacher_id,
+      teacher_name: row.teacher_name,
+      lesson_start_at: row.lesson_start_at,
+    } : {}),
     reason: row.reason,
     due_at: atIso(row.due_at),
     effective_due_at: atIso(row.effective_due),

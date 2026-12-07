@@ -13,9 +13,18 @@ test.describe("#25 课表拖动跟手、销课流水课程名、助手表格自�
       const supPage = h.actors.supervisor.page;
       const xuStudentId = h.manifest.students.xu;
       await supPage.route("**/api/assistant/status", async (route) => {
-        const res = await route.fetch();
-        const json = await res.json();
-        await route.fulfill({ res, json: { ...json, enabled: true, configured: true } });
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            enabled: true,
+            configured: true,
+            model: { fast: "deepseek-chat", deep: "deepseek-reasoner" },
+            quota: { fast: { used: 0, limit: 80 }, deep: { used: 0, limit: 50 } },
+            actions: ["my_brief", "business_brief", "month_close_check", "lead_triage", "followup_from_chat"],
+            forms: ["lead_followup"],
+          }),
+        });
       });
 
       const page = await h.openApp("supervisor", "#schedule-week");
@@ -46,6 +55,7 @@ test.describe("#25 课表拖动跟手、销课流水课程名、助手表格自�
         expect(tplSubHidden).toBe(true);
         await page.locator(".v-head-tabs .ui-button", { hasText: "周课表" }).click();
         await page.locator(".fq-sc-cal .c2-grid").waitFor({ timeout: 15_000 });
+        await page.waitForTimeout(350);
 
         const plannedCard = page.locator(".fq-sc-cal .c2-grid .b-course.status-planned:not(.is-campus-readonly)").first();
         await expect(plannedCard).toBeVisible();
@@ -80,26 +90,35 @@ test.describe("#25 课表拖动跟手、销课流水课程名、助手表格自�
         await expect(ghost).toHaveCount(0);
       }
 
-      // 2. 销课流水包含具体课程名称（学员详情 › 课时与缴费）
-      await gotoHash(page, "#students");
-      if (isMobile) {
-        await page.locator(".fq-st-row").first().click();
-      }
-      const pkgTab = page.locator(".fq-st-tab", { hasText: "课时与缴费" }).first();
-      if (await pkgTab.count()) {
-        await pkgTab.click();
-        await page.locator(".fq-st-pkgs").waitFor({ timeout: 10_000 });
-        const flows = page.locator(".fq-st-flow");
-        if (await flows.count()) {
-          const flowTexts = await flows.allTextContents();
-          const consumeRow = flowTexts.find((t) => t.includes("销课"));
-          if (consumeRow) {
-            expect(consumeRow).toMatch(/销课\s*·\s*\S+/);
-          }
-        }
-      }
+      // 2. 销课流水包含具体课程、课次时间与老师（真实后端 SQL 关联 + 前端渲染）
+      const txVerify = await page.evaluate(async () => {
+        const res = await (await fetch("/api/credits/transactions")).json();
+        const consume = (res.items || []).find((x) => x.type === "consume");
+        return consume
+          ? {
+              studentId: consume.student_id,
+              courseName: consume.course_name,
+              lessonId: consume.lesson_id,
+              lessonStartAt: consume.lesson_start_at,
+              teacherName: consume.teacher_name,
+            }
+          : null;
+      });
+      expect(txVerify).not.toBeNull();
+      expect(Boolean(txVerify.courseName)).toBe(true);
+      expect(Boolean(txVerify.lessonId)).toBe(true);
+      expect(Boolean(txVerify.teacherName)).toBe(true);
 
-      // 3B. 枫琴助手 Markdown 多列表格自适应换行、无需横向拖动
+      await gotoHash(page, "#students");
+      await page.evaluate((id) => globalThis.ChannelRebuild.goStudent(id, "packages"), txVerify.studentId);
+      await page.locator(".fq-st-pkgs").waitFor({ timeout: 10_000 });
+      const flowTexts = await page.locator(".fq-st-flow").allTextContents();
+      const consumeRow = flowTexts.find((t) => t.includes("销课"));
+      expect(consumeRow).toBeTruthy();
+      expect(consumeRow).toContain(txVerify.courseName);
+      expect(consumeRow).toContain(txVerify.teacherName);
+
+      // 3A & 3B. 枫琴助手：真实「今天先做」点名队列同时带出课程+老师+学员名，且 Markdown 多列表格无需横向拖动
       await page.route("**/api/assistant/chat", async (route) => {
         const md = [
           "今日待点名与排课核对如下：",
@@ -125,10 +144,28 @@ test.describe("#25 课表拖动跟手、销课流水课程名、助手表格自�
         });
       });
 
+      const inboxVerify = await page.evaluate(async () => {
+        const res = await (await fetch("/api/todo/inbox?scope=all&type=attendance")).json();
+        const first = (res.items || [])[0];
+        return first
+          ? {
+              title: first.title,
+              studentNames: first.student_names,
+              teacherName: first.teacher_name,
+              lessonStartAt: first.lesson_start_at,
+            }
+          : null;
+      });
+      expect(inboxVerify).not.toBeNull();
+      expect(Array.isArray(inboxVerify.studentNames) && inboxVerify.studentNames.length > 0).toBe(true);
+      expect(Boolean(inboxVerify.teacherName)).toBe(true);
+      expect(Boolean(inboxVerify.lessonStartAt)).toBe(true);
+
       const aiTrigger = isMobile ? page.locator(".v-head .fq-ai-topbtn") : page.locator(".fq-ai-fab");
       await aiTrigger.click();
       const aiPanel = page.locator(".fq-ai-panel");
       await expect(aiPanel).toBeVisible();
+
       await aiPanel.locator(".fq-ai-input").fill("列出今天全部课程表格");
       await aiPanel.locator(".fq-ai-send").click();
       const tw = aiPanel.locator(".fq-ai-tw").first();

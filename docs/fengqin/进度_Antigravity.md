@@ -253,8 +253,6 @@
 - **前端修改与验证**：
   - 已完成 `calendar.js`、`fq-students.js/.css`、`fq-student.js/.css`、`fq-assistant.css`、`fq-schedule.js`、`fq.css`、`v2f.js`、`c3.js`、`v2m.js` 修复，并新增 `tests/e2e/schedule-drag-and-ui-bugs.spec.mjs` 双端 E2E 回归；
   - 后端契约已写入 `docs/fengqin/接口变更.md`（#25 节），交 GPT 在 `codex/fix-transactions-and-assistant-names` 补齐 `credits/transactions` SQL 关联与 `AssistantAliases` D3 姓名保留后合流上线。
-
-
-
-
-
+- **PR #69 后端审查与前后端全栈合流联调（2026-12-07）**：
+  - 逐文件审查 GPT 提交的 PR #69（`4e9dcf1`）：`repo.js` `creditRead("transactions")` 在保持原 6 个绑定参数、分页与 `packages` 权限裁剪不变下新增 6 个课程/课次派生字段（含软删参课行历史回溯），`workbench` 今日课程补选 `teacher_id`，`todo/inbox` 点名项单次批量查询派生前三参课学员 `student_names` / `student_ids` 与 `teacher_name` / `lesson_start_at` 并由 `assistantQueue` 同步透传；`assistant-alias.js` 新增 `nameEntries` + `named()` 复用已建索引真实代号认领结构化姓名 `seen`（同名歧义保守处理），并收紧仅身份字段认领 `seen`、严格排除 `note`/`content`/`public_text` 等自由文本污染；`assistant-actions.js` 补齐课程四要素与 `≤5` 列紧凑表格协议；新增 `tests/transactions-assistant-names.test.mjs` 与 `tests/assistant-tools.test.mjs` 回归用例。
+  - 前端 `src/tenant/fq-assistant.js` 同步对接 `assistantQueue` 透传的 `student_names` 与 `lesson_start_at`，在「今天先做」点名销课条目中一并显示参课学员姓名与上课时间；并在 `tests/e2e/schedule-drag-and-ui-bugs.spec.mjs` 增补真实后端 `credits/transactions` 课次/老师渲染与 `todo/inbox` 参课学员字段双端 E2E 断言。
