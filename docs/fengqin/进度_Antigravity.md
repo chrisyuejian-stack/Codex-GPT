@@ -240,6 +240,8 @@
 - **PR #66 后端代码审查与前后端合流全栈联调（2026-12-07）**：
   - 逐文件审查 GPT 提交的 PR #66（`39b2a65`）：`permissions.js` 补齐主管 `settlements.submit` 与财务 `ai/use`；`worker.js` + `assistant.js` 同步放行财务助手入口；`finance.js` 支持主管 `draft` 一步批准锁月、自提自批及 `pending` 传入 `direct: true` 刷新指纹按最新数据锁月（保留未销课/待确认阻断与原子课酬快照）；`assistant-actions.js` 补齐 `closeFacts` 实时实收/笔数/课酬/成本事实与教务 `can("leads")` 对齐；`assistant-tools.js` 独立降级整形 `get_finance_month`（<8KB）并新增 `list_month_payments`（按分累加、北京月份筛选、D3 脱敏）；`assistant-queue.js` 按 `tuition.read` 放行收款核对队列。
   - 前端 `v2f.js` 联动补齐 `pending` 状态数据变更 `409` 时二次确认传入 `direct: true` 按当前最新数额直接锁定，`fq-assistant.js` 在 `business_brief` 指定月份时同步携带 `params.month`，并在 `tests/e2e/assistant.spec.mjs` 增补真实后端下「主管 `draft` 一步锁月」与「财务账号打开助手查看月结检查且隐藏经营简报/线索分诊」双端 E2E 闭环断言。
+  - 合流门禁与生产上线（`main@4d90985`，Actions Run `47734733268`）：源码态 `439/439`、打包态 `439/439`、双端 E2E `6/6` 全部通过；合入 PR #65 + PR #66 后自动更新备份 Worker `fengqin-backup-prod`（Version `9e503d18-5976-4146-808b-22f419f20c95`）与 Pages `fengqin-crm-prod`（Deployment `5ce0720e-a902-4d49-b0eb-1c23b1e1d914`，`tenant.css?v=4849e22fb74e`、`tenant.js?v=7cabd3849567`、SW `1650ad429493`），`test:remote:public` 与 7 条受保护接口 `401` 核对全部通过。
+
 
 
 
