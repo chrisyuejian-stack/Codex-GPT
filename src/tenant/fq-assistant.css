@@ -107,7 +107,7 @@ html .fq-ai-panel {
   right: 16px;
   bottom: 16px;
   z-index: 45;
-  width: min(480px, calc(100vw - 32px));
+  width: min(540px, calc(100vw - 32px));
   height: min(820px, calc(100vh - 40px));
   display: flex;
   flex-direction: column;
@@ -713,7 +713,13 @@ html .fq-ai-md blockquote {
   font-size: 12.5px;
 }
 
+html .fq-ai-msg.is-bot .fq-ai-bubble:has(.fq-ai-tw) {
+  width: 100%;
+}
+
 html .fq-ai-tw {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   margin: 6px 0 8px;
   border: 1px solid var(--fq-line);
@@ -722,22 +728,26 @@ html .fq-ai-tw {
 
 html .fq-ai-tw table {
   width: 100%;
+  min-width: 0;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 html .fq-ai-tw th,
 html .fq-ai-tw td {
-  padding: 6px 8px;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--fq-line-soft);
   text-align: left;
   vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 html .fq-ai-tw th {
   background: #f6f1e9;
   font-weight: 700;
-  white-space: nowrap;
 }
 
 html .fq-ai-tw tr:last-child td {
@@ -757,6 +767,15 @@ html .fq-ai-inline-ref {
   font: 600 12px/1.5 var(--fq-sans);
   cursor: pointer;
   vertical-align: baseline;
+}
+
+html .fq-ai-tw .fq-ai-inline-ref {
+  display: inline;
+  padding: 1px 5px;
+  margin: 0 1px;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-word;
 }
 
 /* 引用对象条 */

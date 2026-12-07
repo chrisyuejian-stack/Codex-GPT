@@ -593,8 +593,8 @@
           view.body.append(n("p", "暂无课时流水。", { class: "fq-st-empty" }));
           return;
         }
-        const cardBox = card();
-        for (const x of list) cardBox.append(flowRow(x, TX_LABELS));
+        const cardBox = card("fq-st");
+        for (const x of list) cardBox.append(flowRow(x, TX_LABELS, packMap));
         view.body.append(cardBox);
       };
       if (enabled("packages")) {
@@ -699,11 +699,11 @@
         else for (const p of shownPacks) box.append(renderPackRow(p, !(p.status === "active" && Number(p.balance ?? 0) > 0)));
 
         const allTxs = txs || [];
-        for (const x of allTxs.slice(0, 3)) box.append(flowRow(x, TX_LABELS));
+        for (const x of allTxs.slice(0, 3)) box.append(flowRow(x, TX_LABELS, packMap));
 
         const extraBox = n("div", null, { class: "fq-st-extra", hidden: "" });
         for (const p of hiddenPacks) extraBox.append(renderPackRow(p, true));
-        for (const x of allTxs.slice(3)) extraBox.append(flowRow(x, TX_LABELS));
+        for (const x of allTxs.slice(3)) extraBox.append(flowRow(x, TX_LABELS, packMap));
         if (hiddenPacks.length || allTxs.length > 3) {
           box.append(extraBox);
           const fold = n("div", null, { class: "fq-st-fold" });
@@ -813,11 +813,22 @@
     return wrap;
   }
 
-  function flowRow(x, labels) {
+  function flowRow(x, labels, packMap) {
     const row = n("div", null, { class: "fq-st-flow" });
     const d = String(x.date || x.created_at || "").slice(5, 10) || "—";
     const typeLabel = labels[x.type] || "变动";
-    const desc = [typeLabel, x.course_name, x.note].filter(Boolean).join(" · ");
+    const course =
+      x.course_name ||
+      x.package_course_name ||
+      (packMap && x.package_id ? packMap.get(x.package_id)?.course_name : "") ||
+      "";
+    const lessonDay = x.lesson_start_at ? String(x.lesson_start_at).slice(5, 10) : "";
+    const lessonTime = x.lesson_start_at
+      ? (lessonDay && lessonDay !== d ? lessonDay + " " : "") + F.time(x.lesson_start_at)
+      : "";
+    const who = x.teacher_name ? (/老师$/.test(x.teacher_name) ? x.teacher_name : x.teacher_name + "老师") : "";
+    const lessonMeta = [lessonTime, who].filter(Boolean).join(" ");
+    const desc = [typeLabel, course, lessonMeta, x.note].filter(Boolean).join(" · ");
     const delta = Number(x.delta || 0);
     const val = delta > 0 ? "+" + delta : delta < 0 ? "−" + Math.abs(delta) : "0";
     row.append(n("span", d), n("span", desc), n("b", val));

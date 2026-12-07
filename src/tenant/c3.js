@@ -497,7 +497,19 @@
               transfer_out: "转出",
             })[r.type] || "课时变动",
         },
-        { key: "note", label: "说明" },
+        {
+          key: "note",
+          label: "说明",
+          render: (r) =>
+            [
+              r.course_name || row.course_name,
+              r.lesson_start_at ? String(r.lesson_start_at).slice(5, 16).replace("T", " ") : "",
+              r.teacher_name,
+              r.note,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+        },
       ],
       rows,
     );

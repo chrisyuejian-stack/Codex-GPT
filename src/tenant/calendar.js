@@ -555,6 +555,11 @@
         button.addEventListener("pointerdown", (e) => {
           if (e.pointerType === "touch" || e.button !== 0 || drag) return;
           void ensureDetail(row).catch(() => {});
+          const btnRect = button.getBoundingClientRect();
+          const grabY =
+            btnRect.height > 0
+              ? Math.max(0, Math.min(btnRect.height - 2, e.clientY - btnRect.top))
+              : 0;
           drag = {
             row,
             button,
@@ -562,6 +567,7 @@
             y: e.clientY,
             px: e.clientX,
             py: e.clientY,
+            grabY,
             start: row.start_at.slice(0, 16),
             active: false,
             keyboard: false,
@@ -881,7 +887,14 @@
         position(more, at(group.date, group.start), group.end - group.start);
         grid.append(more);
       }
+      grid.addEventListener("pointerdown", () => {
+        suppressNextGridClick = false;
+      });
       grid.addEventListener("click", (e) => {
+        if (suppressNextGridClick) {
+          suppressNextGridClick = false;
+          return;
+        }
         if (!enabled("lessons", "create") || e.target.closest("button") || drag)
           return;
         const target = targetAt(e.clientX, e.clientY);
@@ -1095,16 +1108,53 @@
       if (!people.size)
         wrap.append(UI.emptyState("暂无课程", "当前筛选条件下没有课程。"));
     }
-    function targetAt(x, y) {
+    function targetAt(x, y, useGrab = false) {
       if (!grid) return null;
-      const r = grid.getBoundingClientRect(),
-        dayWidth = (r.width - 56) / (mobile.matches ? 1 : 7),
-        day = Math.floor((x - r.left - 56) / dayWidth),
-        slot = Math.round((y - r.top - 60) / 22);
-      if (day < 0 || day >= (mobile.matches ? 1 : 7) || slot < 0) return null;
+      const days = mobile.matches ? 1 : 7,
+        slotCount = Math.max(1, Math.ceil((rangeEnd - rangeStart) / 15)),
+        bgs = [...grid.querySelectorAll(".cal-background")],
+        firstBg = bgs[0]?.getBoundingClientRect(),
+        effY = y - (useGrab ? drag?.grabY || 0 : 0);
+      let day = -1,
+        slot = -1;
+      if (bgs.length === days && firstBg && firstBg.height > 0 && firstBg.width > 0) {
+        const lastBg = bgs[days - 1].getBoundingClientRect();
+        if (x < firstBg.left || x > lastBg.right) return null;
+        day = bgs.findIndex((bg) => {
+          const br = bg.getBoundingClientRect();
+          return x >= br.left && x <= br.right;
+        });
+        if (day < 0) {
+          day = bgs.reduce((best, bg, i) => {
+            const br = bg.getBoundingClientRect(),
+              bestBr = bgs[best].getBoundingClientRect();
+            return Math.abs(x - (br.left + br.right) / 2) <
+              Math.abs(x - (bestBr.left + bestBr.right) / 2)
+              ? i
+              : best;
+          }, 0);
+        }
+        const br = bgs[day].getBoundingClientRect(),
+          slotH = br.height / slotCount,
+          rawSlot = Math.round((effY - br.top) / slotH);
+        if (!useGrab && (y < br.top || rawSlot < 0)) return null;
+        slot = useGrab ? Math.max(0, rawSlot) : rawSlot;
+      } else {
+        const r = grid.getBoundingClientRect(),
+          isFq = !!grid.closest?.(".fq-sc-cal"),
+          headH = isFq ? (mobile.matches ? 76 : 84) : 60,
+          slotH = isFq ? 15 : 22,
+          padR = isFq ? 12 : 0,
+          dayWidth = (r.width - 56 - padR) / days,
+          rawSlot = Math.round((effY - r.top - headH) / slotH);
+        day = Math.floor((x - r.left - 56) / dayWidth);
+        if (day < 0 || day >= days || (!useGrab && rawSlot < 0)) return null;
+        slot = useGrab ? Math.max(0, rawSlot) : rawSlot;
+      }
+      const dur = useGrab ? drag?.row.duration || 15 : 15;
       const min = Math.max(
         0,
-        Math.min(1440 - (drag?.row.duration || 15), slot * 15 + rangeStart),
+        Math.min(1440 - dur, slot * 15 + rangeStart),
       );
       return at(mobile.matches ? date : shift(weekDate, day), min);
     }
@@ -1171,9 +1221,11 @@
         );
       return result;
     }
+    let suppressNextGridClick = false;
     async function finish() {
       if (!drag) return;
       const moving = drag;
+      if (moving.active) suppressNextGridClick = true;
       drag = null;
       cancelAnimationFrame(raf);
       clearTimeout(edgeTimer);
@@ -1226,6 +1278,7 @@
     function cancel() {
       if (!drag) return;
       const moving = drag;
+      if (moving.active) suppressNextGridClick = true;
       drag = null;
       cancelAnimationFrame(raf);
       clearTimeout(edgeTimer);
@@ -1250,7 +1303,7 @@
         const speed =
           drag.py < rect.top + 56 ? -12 : drag.py > rect.bottom - 56 ? 12 : 0;
         if (speed) scroller.scrollTop += speed;
-        const target = targetAt(drag.px, drag.py);
+        const target = targetAt(drag.px, drag.py, true);
         if (target) drag.start = target;
         drawTarget();
         if (
@@ -1293,7 +1346,7 @@
       }
       if (drag.active) {
         e.preventDefault();
-        const target = targetAt(e.clientX, e.clientY);
+        const target = targetAt(e.clientX, e.clientY, true);
         if (target && target !== drag.start) {
           drag.start = target;
           void primeRelevant(drag.row, target)
