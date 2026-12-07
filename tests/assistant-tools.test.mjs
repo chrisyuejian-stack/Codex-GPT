@@ -343,3 +343,52 @@ test("所有业务前缀伪造ID被剥离；真实ID仍须seen，猜代号不授
   assert.equal(a.text(e.id, true, refs), "覃朔衡");
   assert.equal(refs.get(e.code).id, e.id);
 });
+
+test("仅结构化姓名可以认领seen且复用真实代号；备注中的姓名/原始ID/代号不能授权", () => {
+  const fields = [
+    ["student_name", "student"], ["teacher_name", "teacher"], ["lead_name", "lead"],
+    ["assistant_name", "teacher"], ["owner_name", "employee"], ["actor_name", "employee"], ["actor_label", "employee"],
+  ];
+  for (const [field, type] of fields) {
+    const c = ctx(), e = c.aliases.add(type, "rec_0123456789abcdef01234567", "李嘉文");
+    const result = takeToolData({ [field]: "李嘉文" }, c);
+    assert.equal(c.aliases.entries.size, 1);
+    assert.ok(c.aliases.seen.has(e.code));
+    assert.ok(!JSON.stringify(result).includes("李嘉文"));
+    const restored = filterAssistantOutput("[[" + e.code + "]]", c);
+    assert.equal(restored.markdown, "李嘉文");
+    assert.equal(restored.refs[0].id, e.id);
+  }
+  const c = ctx(), e = c.aliases.add("employee", "usr_real", "顾清晏");
+  takeToolData({ assignee: { name: "顾清晏" } }, c);
+  assert.equal(c.aliases.entries.size, 1);
+  assert.ok(c.aliases.seen.has(e.code));
+  for (const value of ["沈不见", "S1", "stu_secret", ["S1", "stu_secret"], { student_name: "沈不见", student_id: "stu_secret" }]) {
+    const restricted = ctx();
+    restricted.aliases.add("student", "stu_secret", "沈不见");
+    takeToolData({ note: value, content: value, public_text: value, notes: value, text: value }, restricted);
+    assert.equal(restricted.aliases.seen.size, 0);
+    const output = filterAssistantOutput("沈不见 学员S1 [[S1]] stu_secret", restricted);
+    assert.deepEqual(output.refs, []);
+    assert.ok(!output.markdown.includes("沈不见"));
+    assert.ok(!output.markdown.includes("stu_secret"));
+  }
+});
+
+test("同名学员无ID时安全回退，明确参课ID时命中对应真实代号；裁掉的姓名不能生成引用", () => {
+  const c = ctx();
+  const a = c.aliases.add("student", "stu_first", "同名学员"), b = c.aliases.add("student", "stu_second", "同名学员");
+  takeToolData({ student_names: ["同名学员"] }, c);
+  assert.equal(c.aliases.seen.size, 0);
+  takeToolData({ participant_student_ids: [b.id], participants_summary: { names: ["同名学员"] } }, c);
+  assert.ok(c.aliases.seen.has(b.code));
+  assert.ok(!c.aliases.seen.has(a.code));
+  const output = filterAssistantOutput("学员" + b.code, c);
+  assert.equal(output.markdown, "同名学员");
+  assert.equal(output.refs[0].id, b.id);
+  assert.equal(c.aliases.entries.size, 2);
+  const limited = ctx();
+  for (let i = 0; i < 70; i++) limited.aliases.add("student", "stu_" + i, "姓名测试" + i);
+  takeToolData({ rows: Array.from({ length: 70 }, (_, i) => ({ student_name: "姓名测试" + i, notes: "长".repeat(1900) })) }, limited);
+  assert.ok(!limited.aliases.seen.has("S70"));
+});

@@ -71,6 +71,13 @@ export async function assistantQueue(io, user, policy) {
         id: kind + ":" + row.id,
         kind,
         title: row.title,
+        ...(kind === "attendance" ? {
+          student_names: row.student_names,
+          student_ids: row.student_ids,
+          teacher_id: row.teacher_id,
+          teacher_name: row.teacher_name,
+          lesson_start_at: row.lesson_start_at,
+        } : {}),
         detail: row.reason,
         urgency: row.group === "overdue" ? 3 : row.group === "today" ? 2 : 1,
         route: routes[kind](row),

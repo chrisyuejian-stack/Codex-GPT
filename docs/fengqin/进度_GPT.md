@@ -211,3 +211,14 @@ await expect(page.locator('.ui-sheet')).toHaveCount(0);
 - 定向回归42/42通过，覆盖直接锁月/快照、自提自批、未销课409、pending默认防变更与direct刷新、11月draft实时实收与流水、完整角色矩阵、单授学费/课酬隔离、收回线索即时阻断、D3以及旧助手生命周期。补充北京月界、分位合计、50笔展示与全量计数、真实0/null与回退、摘要体积、队列按权限放行；最终完整门禁结果运行后追加。
 - 既有断言调整：finance.test原主管submit403改academic403；原解锁后draft必须重提的approve409改academic批准403（新增主管draft直锁正例）；assistant.test从拒绝角色列表移除finance，完整正反矩阵在新服务端测试覆盖；assistant-tools.test月检事实断言增加7个新字段。无删除或跳过测试；共享接口文档仅追加上述实现细节，交Antigravity合并#65时保留双方追加。
 - 最终门禁（Node v24.22.1）：`npm run build && npm test && TEST_BUNDLE=1 npm test` 顺序全绿；源码 **439/439**、打包 **439/439**，均0失败/0跳过。全部AI为离线provider/模拟HTTP，未验证真实模型或线上行为。请Antigravity结合#65重点联调主管draft/自提/最新数据锁月、财务助手入口、11月实收/流水、教务单领域授权与线索收权；本轮无生产写入或部署。
+
+## 2026-12-07：#25 销课流水课次明细与助手姓名还原
+
+- 从最新 `origin/main@f53531a` 建立 `codex/fix-transactions-and-assistant-names` 独立工作树；已读AGENTS、项目状态与任务板相关记录。main尚无#25契约，已读取前端PR #68 `antigravity/fix-schedule-drag-and-ui-bugs@b504fe0` 的接口变更「2. 后端契约」；不合入前端分支，不修改前端、任务板或项目状态。
+- transactions查询按tenant_id逐段LEFT JOIN包/课程/参课/课次/老师，原6绑定参数、过滤、200行分页与排序不变；增加六个只读派生字段。旧消费-1、购买与撤回回补都从原关联读明细，软删参课行仍追溯，不改历史流水，不改credits权限/校区范围/裁剪。学生视角继续通过本人接口复用，不另开取数旁路。
+- workbench今日课程补teacher_id；c2Unchecked已有l.*故无需重复改列。保持addStudentSummaries及学员端精确DTO不变，使用原participant_student_ids与结构化姓名精确认领。attendance收件箱新增前三参课学员name/id与teacher id/name、lesson_start_at；checkin/confirm同样支持，title、计数和版本等原字段不变，无额外D1往返。assistantQueue透传相同摘要，get_todo直接获益。
+- observe维护真实名字/昵称候选，已授权结构化姓名优先复用真实代号，不再为索引已存在的姓名生成重复@name假条目；同名无ID时保守，有明确参课ID时选择对应真实代号。收紧身份识别为显式身份字段，note/content/public_text等自由文本不认领seen，备注中精确ID、别名或嵌套结构也不能污染seen。裁剪后seen仍按真正进入模型的结果收束；私有目录与userMentioned不变成记录授权，refs/target仍严格seen。
+- 系统提示增加课程/待点名四要素及表格3–4列、最多5列约束；没有修改既有AI路由、额度或审计逻辑。共享接口变更文档仅追加实现说明，请Antigravity合并#68时保留双方章节。
+- 回归：原兼容集29/29、扩展集32/32、最终加强的定向集11/11通过。新增测试覆盖消费明细与学生视角一致、实际课次优先包课程、购买回退、撤回/软删历史追溯、流水详情与offset；四类真实接口及queue经过boundedTool→还原姓名/refs；实际助手get_today/get_schedule/get_todo出站无真名/ID；结构化姓名字段、同名精确ID、裁剪及自由文本反例。没有删除、跳过或放宽任何既有测试断言。
+- 额外交叉验证：临时原样运行远端PR #59红队，在本分支与未修改的main@f53531a上均9通过/3失败（两处失败场景及父套件）；两处均仍假设财务不可用助手（status期望403但实际200；跨账号feedback期望403但实际404），与已上线#24四角色契约冲突。注入、伪造卡片、脱敏与越权取数检查在两版本均通过，无新增失败；未改红队断言/反馈验证、未提交临时文件，临时基线工作树已清理。主线本轮新增用例继续覆盖当前角色矩阵与未授权ID/姓名边界，供主控同步红队旧角色断言。
+- 最终门禁（Node v24.22.1）：`npm run build && npm test && TEST_BUNDLE=1 npm test`顺序通过；源码 **444/444**、打包 **444/444**，均0失败/0跳过。无DDL或备份升级，全部AI验证为离线provider/模拟HTTP，未验证真实模型或线上效果；不部署，交Antigravity审查并结合#68联调与上线。
