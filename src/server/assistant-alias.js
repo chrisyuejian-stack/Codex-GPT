@@ -12,6 +12,7 @@ export class AssistantAliases {
     this.entries = new Map();
     this.ids = new Map();
     this.names = new Map();
+    this.nameEntries = new Map();
     this.seen = new Set();
     // User-supplied names may be echoed as text, never as authorized records.
     this.userMentioned = new Set();
@@ -34,9 +35,13 @@ export class AssistantAliases {
       this.ids.set(type + ":" + id, e);
       this.entries.set(code, e);
     }
-    for (const v of [name, nickname])
-      if (typeof v === "string" && v.length >= 2 && !this.names.has(v))
-        this.names.set(v, e);
+    for (const v of [name, nickname]) {
+      if (typeof v !== "string" || v.trim().length < 2) continue;
+      if (!this.names.has(v)) this.names.set(v, e);
+      const key = v.trim();
+      if (!this.nameEntries.has(key)) this.nameEntries.set(key, new Set());
+      this.nameEntries.get(key).add(e);
+    }
     return e;
   }
   entry(value, type = null) {
@@ -60,46 +65,47 @@ export class AssistantAliases {
         )
       : value;
   }
+  named(name, type = null) {
+    const matches = [...(this.nameEntries.get(name.trim()) ?? [])]
+      .filter(e => !e.id.startsWith("@") && (!type || e.type === type));
+    if (matches.length === 1) return matches[0];
+    const seen = matches.filter(e => this.seen.has(e.code));
+    return seen.length === 1 ? seen[0] : null;
+  }
   observe(value) {
-    if (typeof value === "string") {
-      const e = this.entry(value);
-      if (e) this.seen.add(e.code);
-      return;
-    }
     if (Array.isArray(value)) {
       for (const row of value) this.observe(row);
       return;
     }
     if (!value || typeof value !== "object") return;
-    for (const e of this.ids.values())
-      if (Object.values(value).includes(e.id)) this.seen.add(e.code);
-    for (const [field, type] of [
-      ["student", "student"],
-      ["teacher", "teacher"],
-      ["lead", "lead"],
-      ["owner", "employee"],
-      ["actor", "employee"],
-      ["assistant", "teacher"],
-    ]) {
-      const name =
-          value[field + "_name"] ??
-          (field === "actor" ? value.actor_label : null),
-        id = value[field + "_id"];
-      if (name) {
-        const e = this.add(type, id || "@name:" + name, name);
-        if (e && id) this.seen.add(e.code);
-      }
+    // Only identity fields in authorized tool records grant seen. A free-text
+    // note containing even an exact ID or alias is not an identity reference.
+    for (const key of ["id", "student_id", "teacher_id", "lead_id", "owner_id", "actor_id", "assistant_id", "assignee_id", "created_by", "updated_by", "submitted_by", "approved_by"]) {
+      const e = this.entry(value[key]);
+      if (e && !e.id.startsWith("@")) this.seen.add(e.code);
     }
-    if (value.assignee?.name) {
-      const e = this.add(
-        "employee",
-        value.assignee.id || "@name:" + value.assignee.name,
-        value.assignee.name,
-      );
-      if (e && value.assignee.id) this.seen.add(e.code);
-    }
-    for (const v of Object.values(value))
-      if (v && typeof v === "object") this.observe(v);
+    for (const ids of [value.student_ids, value.participant_student_ids, value.participants_summary?.student_ids])
+      if (Array.isArray(ids))
+        for (const id of ids) {
+          const e = this.entry(id, "student");
+          if (e && !e.id.startsWith("@")) this.seen.add(e.code);
+        }
+    const claim = (type, id, name) => {
+      if (typeof name !== "string" || !name.trim()) return;
+      const e = id ? this.add(type, id, name) : this.named(name, type);
+      if (e && !e.id.startsWith("@")) this.seen.add(e.code);
+      // Unknown structured names are still redacted, without inventing refs.
+      else if (!this.nameEntries.has(name.trim()))
+        this.add(type, "@name:" + type + ":" + name, name);
+    };
+    for (const [field, type] of [["student", "student"], ["teacher", "teacher"], ["lead", "lead"], ["owner", "employee"], ["actor", "employee"], ["assistant", "teacher"]])
+      claim(type, value[field + "_id"], value[field + "_name"] ?? (field === "actor" ? value.actor_label : null));
+    claim("employee", value.assignee?.id, value.assignee?.name);
+    for (const names of [value.participants_summary?.names, value.student_names])
+      if (Array.isArray(names)) for (const name of names) claim("student", null, name);
+    for (const [key, v] of Object.entries(value))
+      if (!/^(?:note|notes|content|public_text|text|chat_record|messages|user_input)$/.test(key) && v && typeof v === "object")
+        this.observe(v);
   }
   userText(value) {
     return this.text(value, false, null, true);
@@ -111,7 +117,7 @@ export class AssistantAliases {
       if (names.length)
         out = out.replace(
           new RegExp(names.map(escape).join("|"), "gu"),
-          (name) => this.names.get(name).code,
+          (name) => (this.named(name) ?? this.names.get(name)).code,
         );
       const replace = (v, allowMention = true) => {
         const e = this.entry(v);
@@ -137,7 +143,7 @@ export class AssistantAliases {
         out = out.replace(
           new RegExp(names.map(escape).join("|"), "gu"),
           (name) => {
-            const e = this.names.get(name);
+            const e = this.named(name) ?? this.names.get(name);
             if (userInput) this.userMentioned.add(e.code);
             return label[e.type] + e.code;
           },

@@ -357,7 +357,18 @@
           { label: "日期", value: (r) => r.date },
           { label: "类型", value: (r) => TX[r.type] || "课时变动" },
           { label: "变动", num: true, value: (r) => (r.delta > 0 ? "+" : "") + r.delta },
-          { label: "说明", value: (r) => r.note || "" },
+          {
+            label: "说明",
+            value: (r) =>
+              [
+                r.course_name || row.course_name,
+                r.lesson_start_at ? String(r.lesson_start_at).slice(5, 16).replace("T", " ") : "",
+                r.teacher_name,
+                r.note,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+          },
         ],
         rows,
         { empty: "还没有流水。" },

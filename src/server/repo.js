@@ -1466,7 +1466,15 @@ export function repo(env, tenantId) {
       const result = await db.batch([
         sql(
           inboxCte +
-            "SELECT *,COUNT(*) OVER() page_total FROM selected ORDER BY is_snoozed,CASE WHEN effective_due=0 THEN 1 ELSE 0 END,effective_due,type,item_key LIMIT ?14 OFFSET ?15",
+            `SELECT *,COUNT(*) OVER() page_total,
+             CASE WHEN type='attendance' THEN (SELECT json_group_array(json_object('id',id,'name',name)) FROM (
+               SELECT p.student_id id,s.name FROM lesson_participants p JOIN students s ON s.tenant_id=p.tenant_id AND s.id=p.student_id
+               WHERE p.tenant_id=?1 AND p.lesson_id=selected.lesson_id AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+               ORDER BY s.name,p.student_id LIMIT 3
+             )) END participant_students_json,
+             CASE WHEN type='attendance' THEN (SELECT t.name FROM teachers t WHERE t.tenant_id=?1 AND t.id=selected.teacher_id) END teacher_name,
+             CASE WHEN type='attendance' THEN (SELECT l.start_at FROM lessons l WHERE l.tenant_id=?1 AND l.id=selected.lesson_id) END lesson_start_at
+             FROM selected ORDER BY is_snoozed,CASE WHEN effective_due=0 THEN 1 ELSE 0 END,effective_due,type,item_key LIMIT ?14 OFFSET ?15`,
           ...p,
           input.limit || 50,
           input.offset || 0,
@@ -2822,7 +2830,7 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
         .toISOString().slice(0, 10);
       const ops = [
         sql(
-          "SELECT l.id,l.start_at,l.duration,l.units,l.status,c.name course_name,t.name teacher_name,o.name location_name FROM lessons l JOIN course_types c ON c.tenant_id=l.tenant_id AND c.id=l.course_type_id JOIN teachers t ON t.tenant_id=l.tenant_id AND t.id=l.teacher_id LEFT JOIN locations o ON o.tenant_id=l.tenant_id AND o.id=l.location_id WHERE l.tenant_id=? AND l.deleted_at IS NULL AND SUBSTR(l.start_at,1,10)=? ORDER BY l.start_at,l.id LIMIT 200",
+          "SELECT l.id,l.teacher_id,l.start_at,l.duration,l.units,l.status,c.name course_name,t.name teacher_name,o.name location_name FROM lessons l JOIN course_types c ON c.tenant_id=l.tenant_id AND c.id=l.course_type_id JOIN teachers t ON t.tenant_id=l.tenant_id AND t.id=l.teacher_id LEFT JOIN locations o ON o.tenant_id=l.tenant_id AND o.id=l.location_id WHERE l.tenant_id=? AND l.deleted_at IS NULL AND SUBSTR(l.start_at,1,10)=? ORDER BY l.start_at,l.id LIMIT 200",
           tenantId,
           date,
         ),
@@ -3218,7 +3226,16 @@ async studentFeedbackMedia(image,children) { scoped(); return first(`SELECT a.* 
         packages:
           "SELECT p.*,c.name AS course_name,s.name AS student_name,COALESCE(t.balance,0) AS balance,COALESCE((SELECT SUM(a.amount) FROM package_receipt_lines a WHERE a.tenant_id=p.tenant_id AND a.package_id=p.id),0) paid_amount FROM packages p JOIN course_types c ON c.tenant_id=p.tenant_id AND c.id=p.course_type_id JOIN students s ON s.tenant_id=p.tenant_id AND s.id=p.student_id LEFT JOIN (SELECT package_id,ROUND(SUM(delta),2) balance FROM package_transactions WHERE tenant_id=? GROUP BY package_id) t ON t.package_id=p.id WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (? IS NULL OR p.student_id=?) AND (? IS NULL OR p.id=?) ORDER BY p.purchase_date,p.id LIMIT 200 OFFSET ?",
         transactions:
-          "SELECT * FROM package_transactions WHERE tenant_id=? AND deleted_at IS NULL AND (? IS NULL OR student_id=?) AND (? IS NULL OR id=?) ORDER BY date DESC,created_at DESC,id LIMIT 200 OFFSET ?",
+          `SELECT x.*,COALESCE(lc.name,pc.name) course_name,pc.name package_course_name,l.id lesson_id,l.start_at lesson_start_at,t.name teacher_name,lp.attendance
+           FROM package_transactions x
+           LEFT JOIN packages pk ON pk.tenant_id=x.tenant_id AND pk.id=x.package_id
+           LEFT JOIN course_types pc ON pc.tenant_id=x.tenant_id AND pc.id=pk.course_type_id
+           LEFT JOIN lesson_participants lp ON lp.tenant_id=x.tenant_id AND lp.id=x.participant_id
+           LEFT JOIN lessons l ON l.tenant_id=x.tenant_id AND l.id=lp.lesson_id
+           LEFT JOIN course_types lc ON lc.tenant_id=x.tenant_id AND lc.id=l.course_type_id
+           LEFT JOIN teachers t ON t.tenant_id=x.tenant_id AND t.id=l.teacher_id
+           WHERE x.tenant_id=? AND x.deleted_at IS NULL AND (? IS NULL OR x.student_id=?) AND (? IS NULL OR x.id=?)
+           ORDER BY x.date DESC,x.created_at DESC,x.id LIMIT 200 OFFSET ?`,
         payments:
           "SELECT p.*,r.kind,r.stage_id,r.other_category,r.other_note,r.recognized_date,CASE WHEN r.id IS NULL AND p.package_id IS NULL THEN 1 ELSE 0 END unresolved FROM student_payments p LEFT JOIN student_payment_resolutions r ON r.tenant_id=p.tenant_id AND r.id=p.id AND r.deleted_at IS NULL WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (? IS NULL OR p.student_id=?) AND (? IS NULL OR p.id=?) ORDER BY p.paid_at DESC,p.id LIMIT 200 OFFSET ?",
         makeups:

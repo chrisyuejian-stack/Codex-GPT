@@ -242,6 +242,17 @@
   - 前端 `v2f.js` 联动补齐 `pending` 状态数据变更 `409` 时二次确认传入 `direct: true` 按当前最新数额直接锁定，`fq-assistant.js` 在 `business_brief` 指定月份时同步携带 `params.month`，并在 `tests/e2e/assistant.spec.mjs` 增补真实后端下「主管 `draft` 一步锁月」与「财务账号打开助手查看月结检查且隐藏经营简报/线索分诊」双端 E2E 闭环断言。
   - 合流门禁与生产上线（`main@4d90985`，Actions Run `47734733268`）：源码态 `439/439`、打包态 `439/439`、双端 E2E `6/6` 全部通过；合入 PR #65 + PR #66 后自动更新备份 Worker `fengqin-backup-prod`（Version `9e503d18-5976-4146-808b-22f419f20c95`）与 Pages `fengqin-crm-prod`（Deployment `5ce0720e-a902-4d49-b0eb-1c23b1e1d914`，`tenant.css?v=4849e22fb74e`、`tenant.js?v=7cabd3849567`、SW `1650ad429493`），`test:remote:public` 与 7 条受保护接口 `401` 核对全部通过。
 
+## 2026-12-07：#25 线上实测五项 Bug 根因彻查、前端修复与后端契约（`antigravity/fix-schedule-drag-and-ui-bugs`）
 
-
-
+- **五项根因定位**：
+  1. **课表直接拖动课程卡片不跟手**：`fq-schedule.css` 将 `.c2-grid` 改为 `84px` 表头 + `15px` 每 15 分钟格，但 `calendar.js` `targetAt(x, y)` 仍按旧版 `60px` 表头 + `22px` 每格换算且未记录卡片内抓取纵向偏移 `grabY`，导致下午时段虚影卡片滞后鼠标 100–180px。
+  2. **销课后流水只有 `-1` 无具体课程**：后端 `credits.js` 销课写 `package_transactions` 时 `note = ""`，`repo.js` `creditRead("transactions")` 未关联 `packages/course_types` 与 `lesson_participants/lessons/teachers`；前端 `fq-students.js` / `fq-student.js` 也未用本地 `packMap` 兜底课程名。
+  3. **枫琴助手回答常缺学员/老师名且表格都需左右拉**：① `c2/home`、`schedule`、`c2/unchecked` 返回的课程通过 `addStudentSummaries` 只带 `participants_summary.names`（无 `student_id`），且 `c2/home` / `c2/unchecked` 无 `teacher_id`，导致 `AssistantAliases.observe()` 未将对应 `S*` / `T*` 记入 `seen`，而 `scrub()` 代号化后在 `filterAssistantOutput` 还原阶段因不在 `seen` 被替换为空串 `""`；`todo/inbox` 点名项也缺少学员名；② 全局 `app.css:219` 设有 `table { min-width: 680px }`，叠加 `.fq-ai-tw th { white-space: nowrap }`，把桌面助手内所有 Markdown 表格（哪怕 2 列）都强制撑到 `680px` 触发横向滚动。
+  4. **周课表顶栏 `Schedule` 后连一大段话压缩标签**：桌面端 `fq-schedule.js` 在周课表、日视图、固定排课把已在下方展示的周次/说明重复写入顶栏 `.v-head-sub`（`white-space: nowrap`），挤压右侧 4 个分页标签。
+  5. **学员视角移动端 UI 缺陷**：① `fq-students.css`（打包在 `fq-student.css` 之后）未将 `.fq-st-av`、`.fq-st-tab`、`.fq-st-row`、`.fq-st-hero` 限定在 `.fq-st` 下且 `.fq-st-sv-page` 外层带 `.fq-st`，叠加 `fq.css` `.fq-st-tab:hover`，导致移动端底栏出现方形悬停块、「我的」页琥珀圆头像被覆盖为深色方块；② 预览设备画布按 `2%` 向下取整缩放而外框高度独立计算，导致手机壳与电脑框右侧、底部露出米白底边；③ 手机屏幕打开顾问端「学生视角」时头部按钮孤行折行、开关区过高把预览挤出首屏。
+- **前端修改与验证**：
+  - 已完成 `calendar.js`、`fq-students.js/.css`、`fq-student.js/.css`、`fq-assistant.css`、`fq-schedule.js`、`fq.css`、`v2f.js`、`c3.js`、`v2m.js` 修复，并新增 `tests/e2e/schedule-drag-and-ui-bugs.spec.mjs` 双端 E2E 回归；
+  - 后端契约已写入 `docs/fengqin/接口变更.md`（#25 节），交 GPT 在 `codex/fix-transactions-and-assistant-names` 补齐 `credits/transactions` SQL 关联与 `AssistantAliases` D3 姓名保留后合流上线。
+- **PR #69 后端审查与前后端全栈合流联调（2026-12-07）**：
+  - 逐文件审查 GPT 提交的 PR #69（`4e9dcf1`）：`repo.js` `creditRead("transactions")` 在保持原 6 个绑定参数、分页与 `packages` 权限裁剪不变下新增 6 个课程/课次派生字段（含软删参课行历史回溯），`workbench` 今日课程补选 `teacher_id`，`todo/inbox` 点名项单次批量查询派生前三参课学员 `student_names` / `student_ids` 与 `teacher_name` / `lesson_start_at` 并由 `assistantQueue` 同步透传；`assistant-alias.js` 新增 `nameEntries` + `named()` 复用已建索引真实代号认领结构化姓名 `seen`（同名歧义保守处理），并收紧仅身份字段认领 `seen`、严格排除 `note`/`content`/`public_text` 等自由文本污染；`assistant-actions.js` 补齐课程四要素与 `≤5` 列紧凑表格协议；新增 `tests/transactions-assistant-names.test.mjs` 与 `tests/assistant-tools.test.mjs` 回归用例。
+  - 前端 `src/tenant/fq-assistant.js` 同步对接 `assistantQueue` 透传的 `student_names` 与 `lesson_start_at`，在「今天先做」点名销课条目中一并显示参课学员姓名与上课时间；并在 `tests/e2e/schedule-drag-and-ui-bugs.spec.mjs` 增补真实后端 `credits/transactions` 课次/老师渲染与 `todo/inbox` 参课学员字段双端 E2E 断言。

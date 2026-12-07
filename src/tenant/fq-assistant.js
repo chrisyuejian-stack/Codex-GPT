@@ -1152,12 +1152,19 @@
         const main = n("div", null, { class: "fq-ai-qmain" });
         const top = n("div", null, { class: "fq-ai-qtop" });
         const tone = it.urgency >= 3 ? "is-bad" : it.urgency === 2 ? "is-warn" : "is-info";
+        const stuText =
+          Array.isArray(it.student_names) && it.student_names.length
+            ? it.student_names.filter((s) => s && !String(it.title || "").includes(s)).join("、")
+            : "";
+        const qTitle = [it.title || "待处理事项", stuText].filter(Boolean).join(" · ");
+        const timeText = it.lesson_start_at ? String(it.lesson_start_at).slice(5, 16).replace("T", " ") : "";
+        const qDetail = [timeText, it.detail].filter(Boolean).join(" · ");
         top.append(
           n("span", QUEUE_KIND[it.kind] || "待办", { class: "fq-ai-tag " + tone }),
-          n("strong", it.title || "待处理事项"),
+          n("strong", qTitle),
         );
         main.append(top);
-        if (it.detail) main.append(n("span", it.detail, { class: "fq-ai-qdetail" }));
+        if (qDetail) main.append(n("span", qDetail, { class: "fq-ai-qdetail" }));
 
         const acts = n("div", null, { class: "fq-ai-qacts" });
         const goBtn = n("button", "去处理", { type: "button", class: "fq-ai-btn is-primary" });

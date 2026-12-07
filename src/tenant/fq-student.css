@@ -945,6 +945,10 @@ html .fq-student.is-phone[data-view="home"] .fq-st-body {
   margin-top: -46px;
   padding-top: 0;
 }
+html .fq-student.is-phone[data-view="home"] .fq-st-body:has(> .v-m-backbar) {
+  margin-top: 0;
+  padding-top: 16px;
+}
 html .fq-student .fq-st-card {
   display: flex;
   flex-direction: column;
@@ -1124,9 +1128,15 @@ html .fq-student.is-phone .fq-st-cs {
 }
 
 /* ---------- 顾问端「学生视角」全页真实比例设备画布 ---------- */
-html .fq-st-dev-frame.is-desk {
+html .fq-st-scale-fit {
   width: 100%;
-  max-width: 1280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+html .fq-st-dev-frame.is-desk {
+  width: fit-content;
+  max-width: 100%;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(185, 173, 157, 0.85);
@@ -1222,16 +1232,15 @@ html .fq-st-scale-stage {
   position: relative;
   overflow: hidden;
   background: #f4efe8;
+  flex: none;
 }
 html .fq-st-scale-stage.is-desk {
-  width: 100%;
-  aspect-ratio: 16 / 10;
+  width: calc(1280px * var(--st-sc, 0.76));
+  height: calc(800px * var(--st-sc, 0.76));
 }
 html .fq-st-scale-stage.is-phone {
-  height: min(700px, calc(100dvh - 270px));
-  min-height: 360px;
-  max-width: 100%;
-  aspect-ratio: 390 / 844;
+  width: calc(390px * var(--st-sc, 0.74));
+  height: calc(844px * var(--st-sc, 0.74));
   border-radius: 30px;
 }
 html .fq-st-scale-inner {
@@ -1239,6 +1248,7 @@ html .fq-st-scale-inner {
   top: 0;
   left: 0;
   transform-origin: top left;
+  transform: scale(var(--st-sc, 1));
 }
 html .fq-st-scale-inner.is-desk {
   width: 1280px;
@@ -1248,45 +1258,89 @@ html .fq-st-scale-inner.is-phone {
   width: 390px;
   height: 844px;
 }
-html .fq-st-sc-24 { transform: scale(0.24); }
-html .fq-st-sc-26 { transform: scale(0.26); }
-html .fq-st-sc-28 { transform: scale(0.28); }
-html .fq-st-sc-30 { transform: scale(0.30); }
-html .fq-st-sc-32 { transform: scale(0.32); }
-html .fq-st-sc-34 { transform: scale(0.34); }
-html .fq-st-sc-36 { transform: scale(0.36); }
-html .fq-st-sc-38 { transform: scale(0.38); }
-html .fq-st-sc-40 { transform: scale(0.40); }
-html .fq-st-sc-42 { transform: scale(0.42); }
-html .fq-st-sc-44 { transform: scale(0.44); }
-html .fq-st-sc-46 { transform: scale(0.46); }
-html .fq-st-sc-48 { transform: scale(0.48); }
-html .fq-st-sc-50 { transform: scale(0.50); }
-html .fq-st-sc-52 { transform: scale(0.52); }
-html .fq-st-sc-54 { transform: scale(0.54); }
-html .fq-st-sc-56 { transform: scale(0.56); }
-html .fq-st-sc-58 { transform: scale(0.58); }
-html .fq-st-sc-60 { transform: scale(0.60); }
-html .fq-st-sc-62 { transform: scale(0.62); }
-html .fq-st-sc-64 { transform: scale(0.64); }
-html .fq-st-sc-66 { transform: scale(0.66); }
-html .fq-st-sc-68 { transform: scale(0.68); }
-html .fq-st-sc-70 { transform: scale(0.70); }
-html .fq-st-sc-72 { transform: scale(0.72); }
-html .fq-st-sc-74 { transform: scale(0.74); }
-html .fq-st-sc-76 { transform: scale(0.76); }
-html .fq-st-sc-78 { transform: scale(0.78); }
-html .fq-st-sc-80 { transform: scale(0.80); }
-html .fq-st-sc-82 { transform: scale(0.82); }
-html .fq-st-sc-84 { transform: scale(0.84); }
-html .fq-st-sc-86 { transform: scale(0.86); }
-html .fq-st-sc-88 { transform: scale(0.88); }
-html .fq-st-sc-90 { transform: scale(0.90); }
-html .fq-st-sc-92 { transform: scale(0.92); }
-html .fq-st-sc-94 { transform: scale(0.94); }
-html .fq-st-sc-96 { transform: scale(0.96); }
-html .fq-st-sc-98 { transform: scale(0.98); }
-html .fq-st-sc-100 { transform: scale(1); }
+html .fq-st-sc-18 { --st-sc: 0.18; }
+html .fq-st-sc-19 { --st-sc: 0.19; }
+html .fq-st-sc-20 { --st-sc: 0.20; }
+html .fq-st-sc-21 { --st-sc: 0.21; }
+html .fq-st-sc-22 { --st-sc: 0.22; }
+html .fq-st-sc-23 { --st-sc: 0.23; }
+html .fq-st-sc-24 { --st-sc: 0.24; }
+html .fq-st-sc-25 { --st-sc: 0.25; }
+html .fq-st-sc-26 { --st-sc: 0.26; }
+html .fq-st-sc-27 { --st-sc: 0.27; }
+html .fq-st-sc-28 { --st-sc: 0.28; }
+html .fq-st-sc-29 { --st-sc: 0.29; }
+html .fq-st-sc-30 { --st-sc: 0.30; }
+html .fq-st-sc-31 { --st-sc: 0.31; }
+html .fq-st-sc-32 { --st-sc: 0.32; }
+html .fq-st-sc-33 { --st-sc: 0.33; }
+html .fq-st-sc-34 { --st-sc: 0.34; }
+html .fq-st-sc-35 { --st-sc: 0.35; }
+html .fq-st-sc-36 { --st-sc: 0.36; }
+html .fq-st-sc-37 { --st-sc: 0.37; }
+html .fq-st-sc-38 { --st-sc: 0.38; }
+html .fq-st-sc-39 { --st-sc: 0.39; }
+html .fq-st-sc-40 { --st-sc: 0.40; }
+html .fq-st-sc-41 { --st-sc: 0.41; }
+html .fq-st-sc-42 { --st-sc: 0.42; }
+html .fq-st-sc-43 { --st-sc: 0.43; }
+html .fq-st-sc-44 { --st-sc: 0.44; }
+html .fq-st-sc-45 { --st-sc: 0.45; }
+html .fq-st-sc-46 { --st-sc: 0.46; }
+html .fq-st-sc-47 { --st-sc: 0.47; }
+html .fq-st-sc-48 { --st-sc: 0.48; }
+html .fq-st-sc-49 { --st-sc: 0.49; }
+html .fq-st-sc-50 { --st-sc: 0.50; }
+html .fq-st-sc-51 { --st-sc: 0.51; }
+html .fq-st-sc-52 { --st-sc: 0.52; }
+html .fq-st-sc-53 { --st-sc: 0.53; }
+html .fq-st-sc-54 { --st-sc: 0.54; }
+html .fq-st-sc-55 { --st-sc: 0.55; }
+html .fq-st-sc-56 { --st-sc: 0.56; }
+html .fq-st-sc-57 { --st-sc: 0.57; }
+html .fq-st-sc-58 { --st-sc: 0.58; }
+html .fq-st-sc-59 { --st-sc: 0.59; }
+html .fq-st-sc-60 { --st-sc: 0.60; }
+html .fq-st-sc-61 { --st-sc: 0.61; }
+html .fq-st-sc-62 { --st-sc: 0.62; }
+html .fq-st-sc-63 { --st-sc: 0.63; }
+html .fq-st-sc-64 { --st-sc: 0.64; }
+html .fq-st-sc-65 { --st-sc: 0.65; }
+html .fq-st-sc-66 { --st-sc: 0.66; }
+html .fq-st-sc-67 { --st-sc: 0.67; }
+html .fq-st-sc-68 { --st-sc: 0.68; }
+html .fq-st-sc-69 { --st-sc: 0.69; }
+html .fq-st-sc-70 { --st-sc: 0.70; }
+html .fq-st-sc-71 { --st-sc: 0.71; }
+html .fq-st-sc-72 { --st-sc: 0.72; }
+html .fq-st-sc-73 { --st-sc: 0.73; }
+html .fq-st-sc-74 { --st-sc: 0.74; }
+html .fq-st-sc-75 { --st-sc: 0.75; }
+html .fq-st-sc-76 { --st-sc: 0.76; }
+html .fq-st-sc-77 { --st-sc: 0.77; }
+html .fq-st-sc-78 { --st-sc: 0.78; }
+html .fq-st-sc-79 { --st-sc: 0.79; }
+html .fq-st-sc-80 { --st-sc: 0.80; }
+html .fq-st-sc-81 { --st-sc: 0.81; }
+html .fq-st-sc-82 { --st-sc: 0.82; }
+html .fq-st-sc-83 { --st-sc: 0.83; }
+html .fq-st-sc-84 { --st-sc: 0.84; }
+html .fq-st-sc-85 { --st-sc: 0.85; }
+html .fq-st-sc-86 { --st-sc: 0.86; }
+html .fq-st-sc-87 { --st-sc: 0.87; }
+html .fq-st-sc-88 { --st-sc: 0.88; }
+html .fq-st-sc-89 { --st-sc: 0.89; }
+html .fq-st-sc-90 { --st-sc: 0.90; }
+html .fq-st-sc-91 { --st-sc: 0.91; }
+html .fq-st-sc-92 { --st-sc: 0.92; }
+html .fq-st-sc-93 { --st-sc: 0.93; }
+html .fq-st-sc-94 { --st-sc: 0.94; }
+html .fq-st-sc-95 { --st-sc: 0.95; }
+html .fq-st-sc-96 { --st-sc: 0.96; }
+html .fq-st-sc-97 { --st-sc: 0.97; }
+html .fq-st-sc-98 { --st-sc: 0.98; }
+html .fq-st-sc-99 { --st-sc: 0.99; }
+html .fq-st-sc-100 { --st-sc: 1; }
 
 html .fq-student.fq-st-preview {
   min-height: 0;
@@ -1357,7 +1411,7 @@ html .fq-student.fq-st-preview.is-phone .fq-st-tabs {
   flex: none;
   padding: 6px 4px 12px;
 }
-html .fq-student.fq-st-preview .fq-st-pback {
+html .fq-student .fq-st-pback {
   align-self: flex-start;
   font-size: 13.5px;
   margin-bottom: 2px;

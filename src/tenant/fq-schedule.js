@@ -366,15 +366,14 @@
     vHead?.actions(P.bar.acts);
     const conf = conflicts(snap);
     P.conf = conf;
+    vHead?.sub("");
     if (S.mode === "day") {
-      vHead?.sub(md(snap.date) + " " + wd(snap.date) + (snap.date === todayBJ() ? " · 现在 " + F.time(new Date().toISOString()) : ""));
       P.stats.hidden = true;
       P.weekCard.classList.add("is-hidden");
       P.dayBox.hidden = false;
       paintDay(P, conf);
       return;
     }
-    vHead?.sub(weekLabel(snap.weekDate) + " · 第 " + isoWeek(snap.weekDate) + " 周");
     P.stats.hidden = false;
     P.weekCard.classList.remove("is-hidden");
     P.dayBox.hidden = true;
@@ -487,8 +486,8 @@
       n(
         "p",
         S.mode === "list"
-          ? "本周全部课程，点一行看详情与点名；可按列排序、搜索。"
-          : [create ? "点空白格子直接排课" : "", snap.canMove ? "拖动卡片改时间，松手前实时检查老师、教室、学员冲突（键盘：选中后按空格移动）" : "", "点卡片看详情与点名"].filter(Boolean).join("；") + "。",
+          ? "本周全部课程 · 点一行看详情与点名"
+          : [create ? "点空白格排课" : "", snap.canMove ? "拖动卡片调时间" : "", "点卡片看详情与点名"].filter(Boolean).join(" · "),
       ),
     );
     const ha = n("div", null, { class: "fq-ph-acts" });
@@ -1236,7 +1235,7 @@
     ]);
     if (!c.isConnected) return;
     c.dataset.page = "schedule-templates";
-    vHead?.sub("每周固定课 · 按有效期与报名名单批量生成");
+    vHead?.sub(isPhone() ? "每周固定课" : "");
     const again = () => fqTemplatesPage(c);
     const activeRows = rows.filter((r) => r.active !== 0);
     const studentCount = new Set(enrollments.map((e) => e.student_id)).size;

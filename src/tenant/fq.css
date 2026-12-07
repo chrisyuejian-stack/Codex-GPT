@@ -614,7 +614,7 @@ html :is(
     color: var(--fq-violet-dark);
     background: var(--fq-violet-soft);
   }
-  html :is(.fq-st-tab, .fq-tc-tab):hover:not(:disabled):not(.is-on) {
+  html .fq-st .fq-st-tab:hover:not(:disabled):not(.is-on) {
     color: var(--fq-violet-dark);
     background: rgba(106, 53, 184, 0.06);
   }
@@ -946,5 +946,23 @@ html .fq-finance .ui-month-picker .ui-control {
     height: 40px;
   }
 }
+
+/* 9. 桌面顶栏多标签页保护：避免标题旁副标题挤压顶部分页标签 */
+@media (min-width: 901px) {
+  html .v-head:has(.v-head-tabs > :nth-child(2)) .v-head-title {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  html .v-head:has(.v-head-tabs > :nth-child(2)) .v-head-sub {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html .v-head-sub:empty,
+  html .v-head:has(.v-head-tabs > :nth-child(4)) .v-head-sub {
+    display: none;
+  }
+}
+
 
 

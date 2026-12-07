@@ -372,11 +372,22 @@
     if (enabled("packages") && !live.length) c.append(empty("目前没有在用的课时包。"));
     if (enabled("packages")) {
       const tx = await R3take("credits/transactions");
+      const pkgMap = new Map(pkgs.map((p) => [p.id, p]));
+      const txMap = { purchase: "购买", consume: "上课", reversal: "回补", adjustment: "调整", transfer_in: "转入", transfer_out: "转出" };
       if (tx.length) {
         const p = V().panel("课时变动");
         for (const t of tx.slice(0, 8)) {
           const line = n("div", null, { class: "v-m-line" });
-          line.append(n("span", mmdd(String(t.date)) + " " + (t.note || ({ purchase: "购买", consume: "上课", reversal: "回补", adjustment: "调整", transfer_in: "转入", transfer_out: "转出" }[t.type] || "变动"))), n("span", (t.delta > 0 ? "+" : "") + t.delta, { class: t.delta < 0 ? "v-bal-zero" : "" }));
+          const desc = [
+            txMap[t.type] || "变动",
+            t.course_name || pkgMap.get(t.package_id)?.course_name,
+            t.lesson_start_at ? F.time(t.lesson_start_at) : "",
+            t.teacher_name,
+            t.note,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          line.append(n("span", mmdd(String(t.date)) + " " + desc), n("span", (t.delta > 0 ? "+" : "") + t.delta, { class: t.delta < 0 ? "v-bal-zero" : "" }));
           p.append(line);
         }
         c.append(p);

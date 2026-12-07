@@ -597,6 +597,22 @@
 
   // ---------- 课时与缴费 ----------
   const TX = { purchase: "购买", consume: "上课", reversal: "回补", adjustment: "调整", transfer_in: "转入", transfer_out: "转出" };
+  function formatTxDesc(t, pkgMap) {
+    const label = TX[t.type] || "变动";
+    const course =
+      t.course_name ||
+      t.package_course_name ||
+      (pkgMap && t.package_id ? pkgMap.get(t.package_id)?.course_name : "") ||
+      "";
+    const d = day(t.date || t.created_at || "");
+    const lDay = t.lesson_start_at ? day(t.lesson_start_at) : "";
+    const lTime = t.lesson_start_at
+      ? (lDay && lDay !== d ? slash(lDay) + " " : "") + F.time(t.lesson_start_at)
+      : "";
+    const who = t.teacher_name ? teacherName(t.teacher_name) : "";
+    const meta = [lTime, who].filter(Boolean).join(" ");
+    return [label, course, meta, t.note].filter(Boolean).join(" · ");
+  }
   async function creditsPage(c) {
     const [pkgs, tx, pays] = await Promise.all([
       canBalance() ? soft("credits/packages") : null,
@@ -604,6 +620,8 @@
       canPay() ? soft("credits/payments") : null,
     ]);
     c.replaceChildren();
+    if (isPhone()) c.append(link("‹ 返回我的", () => go("my"), "fq-st-link fq-st-pback"));
+    const pkgMap = new Map((pkgs?.items || []).map((p) => [p.id, p]));
     const grid = n("div", null, { class: "fq-st-cols" });
     const mainCol = n("div", null, { class: "fq-st-cm" });
     const sideCol = n("div", null, { class: "fq-st-cs" });
@@ -616,7 +634,7 @@
       const p = panel("课时变动", "最近的购买、上课扣课与调整");
       for (const t of tx.items.slice(0, 20)) {
         const line = n("div", null, { class: "fq-st-line" });
-        line.append(n("span", slash(day(t.date)) + " " + (t.note || TX[t.type] || "变动")), n("b", (t.delta > 0 ? "+" : "") + round(t.delta), { class: t.delta < 0 ? "is-minus" : "is-plus" }));
+        line.append(n("span", slash(day(t.date)) + " " + formatTxDesc(t, pkgMap)), n("b", (t.delta > 0 ? "+" : "") + round(t.delta), { class: t.delta < 0 ? "is-minus" : "is-plus" }));
         p.append(line);
       }
       if (!tx.items.length) p.append(emptyLine("暂无课时变动。"));
@@ -857,7 +875,9 @@
           const mainCol = n("div", null, { class: "fq-st-cm" });
           const sideCol = n("div", null, { class: "fq-st-cs" });
           if (canBalance()) {
-            const pkgs = (previewData.packages || []).filter((p) => p.status === "active" || Number(p.balance) > 0);
+            const allPkgs = previewData.packages || [];
+            const pkgMap = new Map(allPkgs.map((p) => [p.id, p]));
+            const pkgs = allPkgs.filter((p) => p.status === "active" || Number(p.balance) > 0);
             mainCol.append(packagesPanel(pkgs, "课时包余额"));
             if (!pkgs.length && initialEff.balance === false) {
               mainCol.append(n("p", "已切换为显示剩余课时（保存设置后，学员端将实时载入课时包余额）。", { class: "fq-st-note" }));
@@ -866,7 +886,7 @@
             const p = panel("课时变动", "最近的购买、上课扣课与调整");
             for (const t of txs.slice(0, 20)) {
               const line = n("div", null, { class: "fq-st-line" });
-              line.append(n("span", slash(day(t.date || t.created_at || "")) + " " + (t.note || TX[t.type] || "变动")), n("b", (t.delta > 0 ? "+" : "") + round(t.delta), { class: t.delta < 0 ? "is-minus" : "is-plus" }));
+              line.append(n("span", slash(day(t.date || t.created_at || "")) + " " + formatTxDesc(t, pkgMap)), n("b", (t.delta > 0 ? "+" : "") + round(t.delta), { class: t.delta < 0 ? "is-minus" : "is-plus" }));
               p.append(line);
             }
             if (!txs.length) p.append(emptyLine("暂无课时变动。"));
@@ -928,24 +948,34 @@
     }
   }
 
-  function applyScaleClass(stageEl, innerEl, baseWidth) {
-    if (!stageEl?.isConnected || !innerEl?.isConnected) return;
-    const w = stageEl.clientWidth;
-    if (!w) return;
-    const pct = Math.min(100, Math.max(24, Math.floor((w / baseWidth) * 50) * 2));
-    for (const c of [...innerEl.classList]) if (c.startsWith("fq-st-sc-")) innerEl.classList.remove(c);
-    innerEl.classList.add("fq-st-sc-" + pct);
+  function applyScaleClass(fitEl, stageEl, device) {
+    if (!fitEl?.isConnected || !stageEl?.isConnected) return;
+    const fitW = fitEl.clientWidth;
+    if (!fitW) return;
+    let raw;
+    if (device === "phone") {
+      const availW = Math.max(150, fitW - 20);
+      const vh = globalThis.innerHeight || 844;
+      const availH = Math.max(360, Math.min(700, vh - (phone?.matches ? 210 : 270)));
+      raw = Math.min(availW / 390, availH / 844);
+    } else {
+      const availW = Math.max(200, fitW - 2);
+      raw = availW / 1280;
+    }
+    const pct = Math.min(100, Math.max(18, Math.floor(raw * 100)));
+    for (const c of [...stageEl.classList]) if (c.startsWith("fq-st-sc-")) stageEl.classList.remove(c);
+    stageEl.classList.add("fq-st-sc-" + pct);
   }
 
   function mountPreviewFrame(stageHost, payload, effectiveView, opts = {}) {
     const device = opts.device === "phone" ? "phone" : "desk";
-    const baseWidth = device === "phone" ? 390 : 1280;
     if (stageHost.__ro) {
       stageHost.__ro.disconnect();
       stageHost.__ro = null;
     }
     stageHost.replaceChildren();
 
+    const fitBox = n("div", null, { class: "fq-st-scale-fit" });
     const frame = n("div", null, { class: "fq-st-dev-frame " + (device === "phone" ? "is-phone" : "is-desk") });
     if (device === "desk") {
       const chrome = n("div", null, { class: "fq-st-dev-chrome is-desk" });
@@ -970,9 +1000,11 @@
       bezel.append(notchBar);
     }
 
-    const scaleStage = n("div", null, { class: "fq-st-scale-stage " + (device === "phone" ? "is-phone" : "is-desk") });
+    const scaleStage = n("div", null, {
+      class: "fq-st-scale-stage " + (device === "phone" ? "is-phone fq-st-sc-74" : "is-desk fq-st-sc-76"),
+    });
     const scaleInner = n("div", null, {
-      class: "fq-st-scale-inner " + (device === "phone" ? "is-phone fq-st-sc-82" : "is-desk fq-st-sc-76"),
+      class: "fq-st-scale-inner " + (device === "phone" ? "is-phone" : "is-desk"),
     });
     renderPreview(scaleInner, payload, effectiveView, opts);
     scaleStage.append(scaleInner);
@@ -980,13 +1012,15 @@
       bezel.append(scaleStage);
       frame.append(bezel);
     } else frame.append(scaleStage);
-    stageHost.append(frame);
+    fitBox.append(frame);
+    stageHost.append(fitBox);
 
-    const sync = () => applyScaleClass(scaleStage, scaleInner, baseWidth);
+    const sync = () => applyScaleClass(fitBox, scaleStage, device);
+    sync();
     requestAnimationFrame(sync);
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(sync);
-      ro.observe(scaleStage);
+      ro.observe(fitBox);
       stageHost.__ro = ro;
     }
   }
@@ -1015,8 +1049,8 @@
       payments: draft.payments ?? defaults.payments === true,
     });
 
-    const page = n("div", null, { class: "fq-st fq-st-sv-page" });
-    const headBar = n("div", null, { class: "fq-st-sv-head" });
+    const page = n("div", null, { class: "fq-st-sv-page" });
+    const headBar = n("div", null, { class: "fq-st fq-st-sv-head" });
     const headLeft = n("div", null, { class: "fq-st-sv-head-left" });
     if (back) {
       const backBtn = button("← 返回学员", back);
@@ -1067,7 +1101,7 @@
     headBar.append(headLeft, headRight);
 
     const layout = n("div", null, { class: "fq-st-sv-layout" });
-    const ctrl = n("aside", null, { class: "fq-st-sv-ctrl", "aria-label": "端内显示开关" });
+    const ctrl = n("aside", null, { class: "fq-st fq-st-sv-ctrl", "aria-label": "端内显示开关" });
     const stage = n("div", null, { class: "fq-st-sv-stage" });
 
     const MODS = [
